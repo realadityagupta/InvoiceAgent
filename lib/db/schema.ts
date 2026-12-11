@@ -1,0 +1,131 @@
+import {
+  pgTable, serial, text, integer, timestamp, jsonb, boolean, real, uniqueIndex,
+} from "drizzle-orm/pg-core";
+
+// Money is stored as integer cents so matching math never hits float rounding.
+
+export const vendors = pgTable("vendors", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  taxId: text("tax_id").notNull(),
+  email: text("email").notNull(),
+  active: boolean("active").notNull().default(true),
+});
+
+export const purchaseOrders = pgTable("purchase_orders", {
+  id: serial("id").primaryKey(),
+  poNumber: text("po_number").notNull().unique(),
+  vendorId: integer("vendor_id").notNull().references(() => vendors.id),
+  status: text("status").notNull().default("open"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const poLines = pgTable("po_lines", {
+  id: serial("id").primaryKey(),
+  poId: integer("po_id").notNull().references(() => purchaseOrders.id),
+  sku: text("sku").notNull(),
+  description: text("description").notNull(),
+  qty: integer("qty").notNull(),
+  unitPriceCents: integer("unit_price_cents").notNull(),
+});
+
+export const goodsReceipts = pgTable("goods_receipts", {
+  id: serial("id").primaryKey(),
+  grnNumber: text("grn_number").notNull().unique(),
+  poId: integer("po_id").notNull().references(() => purchaseOrders.id),
+  receivedAt: timestamp("received_at").notNull().defaultNow(),
+});
+
+export const grnLines = pgTable("grn_lines", {
+  id: serial("id").primaryKey(),
+  grnId: integer("grn_id").notNull().references(() => goodsReceipts.id),
+  sku: text("sku").notNull(),
+  qtyReceived: integer("qty_received").notNull(),
+});
+
+// status: new | processing | awaiting_approval | approved | flagged | held | clarification_requested
+export const invoices = pgTable(
+  "invoices",
+  {
+    id: serial("id").primaryKey(),
+    label: text("label").notNull(), // short human title shown in the inbox
+    rawText: text("raw_text").notNull(), // untrusted: never treated as instructions
+    vendorId: integer("vendor_id").references(() => vendors.id),
+    invoiceNumber: text("invoice_number"),
+    poNumber: text("po_number"),
+    invoiceDate: text("invoice_date"),
+    subtotalCents: integer("subtotal_cents"),
+    taxCents: integer("tax_cents"),
+    totalCents: integer("total_cents"),
+    status: text("status").notNull().default("new"),
+    isSample: boolean("is_sample").notNull().default(false),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("invoices_vendor_number_uq").on(t.vendorId, t.invoiceNumber)],
+);
+
+export const invoiceLines = pgTable("invoice_lines", {
+  id: serial("id").primaryKey(),
+  invoiceId: integer("invoice_id").notNull().references(() => invoices.id),
+  sku: text("sku").notNull(),
+  description: text("description").notNull(),
+  qty: integer("qty").notNull(),
+  unitPriceCents: integer("unit_price_cents").notNull(),
+});
+
+// status: running | awaiting_approval | completed | stopped | failed | step_limit
+export const agentRuns = pgTable("agent_runs", {
+  id: text("id").primaryKey(), // also used as the chat id on the client
+  invoiceId: integer("invoice_id").notNull().references(() => invoices.id),
+  sessionId: text("session_id").notNull(),
+  status: text("status").notNull().default("running"),
+  messages: jsonb("messages").notNull().default([]),
+  decision: jsonb("decision"),
+  traceId: text("trace_id"),
+  inputTokens: integer("input_tokens").notNull().default(0),
+  outputTokens: integer("output_tokens").notNull().default(0),
+  costUsd: real("cost_usd").notNull().default(0),
+  error: text("error"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export const agentSteps = pgTable("agent_steps", {
+  id: serial("id").primaryKey(),
+  runId: text("run_id").notNull().references(() => agentRuns.id),
+  stepNumber: integer("step_number").notNull(),
+  toolName: text("tool_name"),
+  input: jsonb("input"),
+  output: jsonb("output"),
+  latencyMs: integer("latency_ms"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const approvals = pgTable("approvals", {
+  id: serial("id").primaryKey(),
+  invoiceId: integer("invoice_id").notNull().references(() => invoices.id),
+  runId: text("run_id").references(() => agentRuns.id),
+  amountCents: integer("amount_cents").notNull(),
+  decision: text("decision").notNull(), // approved | rejected
+  reason: text("reason"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const clarifications = pgTable("clarifications", {
+  id: serial("id").primaryKey(),
+  invoiceId: integer("invoice_id").notNull().references(() => invoices.id),
+  vendorId: integer("vendor_id").references(() => vendors.id),
+  message: text("message").notNull(),
+  status: text("status").notNull().default("draft"), // never actually sent in v1
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const auditLog = pgTable("audit_log", {
+  id: serial("id").primaryKey(),
+  runId: text("run_id"),
+  invoiceId: integer("invoice_id"),
+  actor: text("actor").notNull(), // agent | human | system
+  action: text("action").notNull(),
+  details: jsonb("details"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
