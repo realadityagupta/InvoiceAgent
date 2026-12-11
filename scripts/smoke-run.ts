@@ -7,6 +7,7 @@ const BASE = process.env.APP_URL ?? "http://localhost:3000";
 const invoiceId = Number(process.argv[2] ?? 4);
 const choice = process.argv[3] ?? "approve";
 let cookie = "";
+let lastClientMessage: { id: string; role: string; parts: Record<string, unknown>[] } | null = null;
 
 async function post(body: object) {
   const res = await fetch(`${BASE}/api/runs`, {
@@ -18,6 +19,12 @@ async function post(body: object) {
   cookie = res.headers.get("set-cookie")?.split(";")[0] ?? cookie;
   if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
   const text = await res.text();
+  // Rebuild the assistant message from the stream exactly like useChat does in the browser.
+  const { readUIMessageStream, parseJsonEventStream, uiMessageChunkSchema } = await import("ai");
+  const chunks = parseJsonEventStream({ stream: new Response(text).body!, schema: uiMessageChunkSchema }).pipeThrough(
+    new TransformStream({ transform(r, c) { if (r.success) c.enqueue(r.value); } }),
+  );
+  for await (const m of readUIMessageStream({ stream: chunks as never, message: (body as { message?: never }).message })) lastClientMessage = m as never;
   for (const line of text.split("\n")) {
     if (!line.startsWith("data: ") || line === "data: [DONE]") continue;
     const e = JSON.parse(line.slice(6));
@@ -42,8 +49,9 @@ async function main() {
 
   if (run?.status === "awaiting_approval" && choice !== "none") {
     // Do what useChat's addToolApprovalResponse does: mark the pending approval as answered.
-    const msgs = run.messages as { id: string; role: string; parts: Record<string, unknown>[] }[];
-    const last = structuredClone(msgs.at(-1)!);
+    // Use the client-side copy (built from the stream), not the DB copy, to catch id mismatches.
+    const last = structuredClone(lastClientMessage!);
+    console.log("client message id:", last.id, "| stored id:", (run.messages as { id: string }[]).at(-1)?.id);
     for (const p of last.parts) {
       if (p.state === "approval-requested") {
         p.state = "approval-responded";
