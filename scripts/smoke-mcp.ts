@@ -15,7 +15,7 @@ async function main() {
   try {
     const tools = await client.tools();
     console.log("tools:", Object.keys(tools).join(", "));
-    const call = async (name: string, args: object) => {
+    const call = async (name: string, args: Record<string, unknown>) => {
       const r = await client.callTool({ name, arguments: args });
       const out = r.isError ? r.content : (r.structuredContent ?? r.content);
       console.log(`\n${name}${r.isError ? " (ERROR)" : ""}:`, JSON.stringify(out).slice(0, 600));

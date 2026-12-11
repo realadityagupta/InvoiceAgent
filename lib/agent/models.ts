@@ -5,7 +5,7 @@ import { anthropic } from "@ai-sdk/anthropic";
 import { AGENT_CONFIG } from "../config";
 
 const DEFAULTS = {
-  google: { reasoning: "gemini-3.5-flash", extraction: "gemini-3.5-flash-lite" },
+  google: { reasoning: "gemini-3-flash-preview", extraction: "gemini-3.1-flash-lite-preview" },
   anthropic: { reasoning: "claude-sonnet-5-5", extraction: "claude-haiku-5-5" },
 };
 
@@ -16,6 +16,11 @@ export const EXTRACTION_MODEL_ID = process.env.EXTRACTION_MODEL || DEFAULTS[prov
 const make = (id: string) => (provider === "anthropic" ? anthropic(id) : google(id));
 
 export const reasoningModel = () => make(REASONING_MODEL_ID);
+
+// Gemini 3 "thinks" by default; on the free tier that made each agent step take 12–120s.
+// Minimal thinking keeps steps at a few seconds; the hard reasoning (the math) lives in tools anyway.
+export const providerOptions =
+  provider === "google" ? { google: { thinkingConfig: { thinkingLevel: "minimal" as const } } } : undefined;
 export const extractionModel = () => make(EXTRACTION_MODEL_ID);
 
 // USD per million tokens (input, output) for the demo's daily spend cap.

@@ -28,3 +28,12 @@ Running log of build progress and of places where AI-generated code was wrong an
 - **Trade-off:** low free-tier rate limits make runs slower, and free-tier data may be used by Google (all demo data is fictional). Claude stays one env var away.
 - **Retired model IDs:** the first Gemini defaults (`gemini-2.5-flash`, `gemini-2.5-flash-lite`) returned 404 "no longer available to new users". The SDK's type list still includes them, so typecheck didn't catch it. Probed the live API with my key and switched to `gemini-3.5-flash` / `gemini-3.5-flash-lite`, which both work on the free tier.
 - **Live smoke test** (`scripts/smoke-mcp.ts`): /api/mcp rejects calls without the secret (401). Over MCP, the demo invoice extracts correctly, the match finds the +5% variance on ST-BEAM-6, and `approve_payment` is refused by the server checks.
+
+## M3 (in progress): agent loop, streaming route, approvals (11 Dec 2026)
+- `ToolLoopAgent` with MCP tools, `toolApproval: { approve_payment: "user-approval" }`, HMAC-signed approvals (`experimental_toolApprovalSecret`), `stopWhen` 12 steps or `submit_decision`.
+- `/api/runs`: the server builds the prompt and stores the messages; a continuation may only replace the pending assistant message (the approval response). Steps, tokens and the final status are persisted, and `enforceDecision` checks the model's decision against the tool facts.
+
+### AI fixes
+- **Structured output stopped the agent after one tool call.** I used `output: Output.object(DecisionSchema)` on the agent. Gemini applies the response schema to every step, so in step 2 it wrote JSON ("Fetching vendor details.") instead of calling the next tool. The guardrail still refused to mark it approved. Fix: a final-answer tool `submit_decision` (input = Zod `Decision`), plus `toolChoice: "required"` and `hasToolCall("submit_decision")` as the stop condition.
+- **Free-tier quota:** `gemini-3.5-flash` allows only 20 requests/day per model (`GenerateRequestsPerDayPerProjectPerModel-FreeTier`). Switched to `gemini-3-flash-preview` / `gemini-3.1-flash-lite-preview`.
+- **Slow steps:** Gemini 3 thinks by default, and steps took 12–120s. `thinkingLevel: "minimal"` brought typical steps to about 2s, but free-tier latency still spikes past 100s at random.
