@@ -3,31 +3,39 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses, type UIMessage } from "ai";
-import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
-import { StatusBadge } from "@/components/status-badge";
+import { AnswerBanner, type Phase } from "./answer-banner";
+import { Checklist, checklistItems } from "./checklist";
+import { ComparisonTable } from "./comparison-table";
 import { Timeline } from "./timeline";
-import { ApprovalPanel } from "./approval-panel";
-import { DecisionCard } from "./decision-card";
-import { isToolPart, type ToolPart, type RunInfo } from "./types";
+import { isToolPart, toolError, type ToolPart, type RunInfo, type MatchResult } from "./types";
 
 type Props = {
   invoiceId: number;
+  rawText: string;
   initialRun: { id: string; messages: UIMessage[]; info: RunInfo; canAct: boolean } | null;
 };
 
-export function RunView({ invoiceId, initialRun }: Props) {
+export function RunView({ invoiceId, rawText, initialRun }: Props) {
   const fresh = () => ({ id: crypto.randomUUID(), messages: [] as UIMessage[], info: null as RunInfo | null, canAct: true });
   const [session, setSession] = useState(() =>
     initialRun ? { id: initialRun.id, messages: initialRun.messages, info: initialRun.info as RunInfo | null, canAct: initialRun.canAct } : fresh(),
   );
-  return <RunSession key={session.id} invoiceId={invoiceId} {...session} onRestart={() => setSession(fresh())} />;
+  return (
+    <RunSession
+      key={session.id}
+      invoiceId={invoiceId}
+      rawText={rawText}
+      {...session}
+      onRestart={() => setSession(fresh())}
+    />
+  );
 }
 
 function RunSession({
-  id, invoiceId, messages: initialMessages, info: initialInfo, canAct, onRestart,
+  id, invoiceId, rawText, messages: initialMessages, info: initialInfo, canAct, onRestart,
 }: {
-  id: string; invoiceId: number; messages: UIMessage[]; info: RunInfo | null; canAct: boolean; onRestart: () => void;
+  id: string; invoiceId: number; rawText: string; messages: UIMessage[]; info: RunInfo | null; canAct: boolean;
+  onRestart: () => void;
 }) {
   const router = useRouter();
   const [info, setInfo] = useState<RunInfo | null>(initialInfo);
@@ -56,66 +64,69 @@ function RunSession({
     onError: () => void refreshInfo(),
   });
 
+  // Started straight from a click (not an effect), so React strict mode can't cancel the request.
+  const start = () => sendMessage({ text: `Run the agent on invoice #${invoiceId}` });
+
   const busy = status === "submitted" || status === "streaming";
-  const toolParts = messages.flatMap((m) => m.parts).filter(isToolPart) as ToolPart[];
-  const pending = toolParts.find((p) => p.type === "tool-approve_payment" && p.state === "approval-requested");
-  const steps = toolParts.filter((p) => p.type !== "tool-submit_decision").length;
+  const parts = messages.flatMap((m) => m.parts).filter(isToolPart) as ToolPart[];
+  const items = checklistItems(parts);
+  const pending = parts.find((p) => p.type === "tool-approve_payment" && p.state === "approval-requested");
+  const done = (name: string) => parts.findLast((p) => p.type === `tool-${name}` && p.state === "output-available" && !toolError(p));
+  const match = done("three_way_match")?.output as MatchResult | undefined;
+  const extracted = done("extract_invoice")?.output as { lines?: { sku: string; description: string }[] } | undefined;
+  const names = Object.fromEntries((extracted?.lines ?? []).map((l) => [l.sku, l.description]));
+  const vendorMessage = (parts.findLast((p) => p.type === "tool-request_vendor_clarification")?.input?.message as string) ?? null;
 
-  const notStarted = !busy && !error && !info && messages.length === 0;
-  const shownStatus = busy ? "running" : pending ? "awaiting_approval" : (info?.status ?? (error ? "failed" : "running"));
-
-  if (notStarted) {
-    return (
-      <div className="rounded-lg border border-dashed bg-white p-8 text-center">
-        <p className="mb-4 text-sm text-slate-600">The agent hasn&apos;t checked this invoice yet.</p>
-        {/* Started straight from the click (not an effect), so React strict mode can't cancel it. */}
-        <Button onClick={() => sendMessage({ text: `Run the agent on invoice #${invoiceId}` })}>Run agent</Button>
-      </div>
-    );
-  }
-  const ended = !busy && !pending && ["stopped", "failed", "step_limit", "completed"].includes(shownStatus);
+  let phase: Phase;
+  if (busy) phase = { kind: "running", current: items.findLast((i) => i.icon === "busy")?.text ?? "Starting…" };
+  else if (pending) phase = { kind: "awaiting", amount: Number(pending.input?.amount ?? 0), canAct };
+  else if (info?.decision) phase = { kind: "decided", decision: info.decision, vendorMessage };
+  else if (info?.status === "stopped") phase = { kind: "stopped" };
+  else if (info?.status === "step_limit") phase = { kind: "step_limit" };
+  else if (error || info?.status === "failed") phase = { kind: "failed", message: info?.error ?? "The connection to the agent was interrupted." };
+  else if (info?.status === "running") phase = { kind: "running_elsewhere" };
+  else if (messages.length === 0) phase = { kind: "idle" };
+  else phase = { kind: "running", current: "Finishing up…" };
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-sm">
-          <StatusBadge status={shownStatus} />
-          <span className="text-slate-500">{steps} tool call{steps === 1 ? "" : "s"} · max 12 steps</span>
-        </div>
-        <div className="flex gap-2">
-          {busy && <Button variant="outline" onClick={() => stop()}>Stop</Button>}
-          {ended && <Button variant="outline" onClick={onRestart}>{shownStatus === "completed" ? "Run again" : "Retry"}</Button>}
-        </div>
-      </div>
+    <div className="space-y-6">
+      <AnswerBanner
+        phase={phase}
+        onStart={start}
+        onRefresh={() => router.refresh()}
+        onStop={() => stop()}
+        onRetry={onRestart}
+        onDecide={(approved, reason) => addToolApprovalResponse({ id: pending!.approval!.id, approved, reason })}
+      />
 
-      {error && (
-        <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-          {info?.error ?? "Something went wrong while the agent was running."} Press <b>Retry</b> to start a fresh run.
-        </div>
-      )}
-      {!busy && info?.status === "stopped" && <div className="rounded-md border bg-white p-3 text-sm text-slate-700">You stopped this run. Nothing after the last completed step was done.</div>}
-      {!busy && info?.status === "step_limit" && <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">The agent hit the 12-step limit without finishing. Press Retry.</div>}
-      {!busy && !error && info?.status === "failed" && info.error && <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">{info.error}</div>}
-
-      {pending && (
-        <ApprovalPanel
-          amount={Number(pending.input?.amount ?? 0)}
-          invoiceId={invoiceId}
-          disabled={!canAct}
-          onDecide={(approved, reason) => addToolApprovalResponse({ id: pending.approval!.id, approved, reason })}
-        />
+      {items.length > 0 && (
+        <section className="rounded-xl border bg-white p-5">
+          <h2 className="mb-3 font-semibold">What the agent checked</h2>
+          <Checklist items={items} />
+        </section>
       )}
 
-      {info?.decision && !busy && <DecisionCard decision={info.decision} />}
-
-      <Timeline messages={messages} />
-
-      {busy && (
-        <div className="space-y-2">
-          <Skeleton className="h-12 w-full" />
-          <p className="text-xs text-slate-500">The agent is working… (free-tier models; a run takes about 30 seconds)</p>
-        </div>
+      {match && (
+        <section className="rounded-xl border bg-white p-5">
+          <h2 className="mb-3 font-semibold">Ordered vs received vs billed</h2>
+          <ComparisonTable result={match} names={names} />
+        </section>
       )}
+
+      <section className="space-y-2">
+        <details className="rounded-xl border bg-white p-4">
+          <summary className="cursor-pointer text-sm font-medium">Show the original invoice</summary>
+          <p className="mt-2 text-xs text-slate-500">This is exactly what the supplier sent. The agent treats it as untrusted data.</p>
+          <pre className="mt-2 overflow-x-auto whitespace-pre-wrap rounded bg-slate-50 p-3 font-mono text-xs leading-relaxed">{rawText}</pre>
+        </details>
+        {messages.length > 0 && (
+          <details className="rounded-xl border bg-white p-4">
+            <summary className="cursor-pointer text-sm font-medium">Show technical log (for developers)</summary>
+            <p className="mt-2 text-xs text-slate-500">Every tool the AI called, with its exact input and output.</p>
+            <div className="mt-3"><Timeline messages={messages} /></div>
+          </details>
+        )}
+      </section>
     </div>
   );
 }
