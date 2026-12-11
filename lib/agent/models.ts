@@ -1,17 +1,32 @@
-// Model routing: a fast, cheap model for extraction; a stronger model for the agent's reasoning.
+// Model routing: a small, fast model for extraction and a stronger one for the agent's reasoning.
+// The provider is a config switch: the rest of the app only sees AI SDK model objects.
+import { google } from "@ai-sdk/google";
 import { anthropic } from "@ai-sdk/anthropic";
 import { AGENT_CONFIG } from "../config";
 
-export const extractionModel = () => anthropic(AGENT_CONFIG.extractionModel);
-export const reasoningModel = () => anthropic(AGENT_CONFIG.reasoningModel);
+const DEFAULTS = {
+  google: { reasoning: "gemini-2.5-flash", extraction: "gemini-2.5-flash-lite" },
+  anthropic: { reasoning: "claude-sonnet-5-5", extraction: "claude-haiku-5-5" },
+};
 
-// USD per million tokens (input, output), used for the demo's daily spend cap.
+const provider = AGENT_CONFIG.provider;
+export const REASONING_MODEL_ID = process.env.REASONING_MODEL || DEFAULTS[provider].reasoning;
+export const EXTRACTION_MODEL_ID = process.env.EXTRACTION_MODEL || DEFAULTS[provider].extraction;
+
+const make = (id: string) => (provider === "anthropic" ? anthropic(id) : google(id));
+
+export const reasoningModel = () => make(REASONING_MODEL_ID);
+export const extractionModel = () => make(EXTRACTION_MODEL_ID);
+
+// USD per million tokens (input, output) for the demo's daily spend cap.
+// Gemini free tier costs nothing, so unknown models count as $0 and only the run cap applies.
+// TODO(M5): confirm Anthropic prices against the official pricing page before relying on them.
 const PRICES: Record<string, [number, number]> = {
-  [AGENT_CONFIG.reasoningModel]: [3, 15],
-  [AGENT_CONFIG.extractionModel]: [1, 5],
+  "claude-sonnet-5-5": [3, 15],
+  "claude-haiku-5-5": [1, 5],
 };
 
 export function costUsd(model: string, inputTokens = 0, outputTokens = 0) {
-  const [i, o] = PRICES[model] ?? [3, 15];
+  const [i, o] = PRICES[model] ?? [0, 0];
   return (inputTokens * i + outputTokens * o) / 1_000_000;
 }

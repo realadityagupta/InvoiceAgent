@@ -21,3 +21,8 @@ Running log of build progress and of places where AI-generated code was wrong an
 - **Wrong test expectation:** I expected the missing-GRN sample to also raise `quantity_variance`. The code skips per-line "received" checks when there is no receipt at all, which is the correct behaviour (one clear discrepancy, not three noisy ones). Fixed the test, not the code.
 - **Outdated API from memory:** wrote `experimental_telemetry` and was about to use `generateObject`. AI SDK 7 uses `telemetry` and `generateText({ output: Output.object(...) })`. Checked against `node_modules/ai/docs` and fixed.
 - **Security gap caught in review:** the first `/api/mcp` route was public, so anyone could call `approve_payment` over MCP and skip the human approval. Added a `MCP_SECRET` bearer check.
+
+## Provider switch: Claude → Gemini free tier (11 Dec 2026)
+- **Why:** I have no budget for Anthropic API credits. Gemini's free tier needs no card and supports tool calling, structured output and streaming.
+- **Change:** `lib/agent/models.ts` only. `MODEL_PROVIDER=google|anthropic` switches provider; `REASONING_MODEL` / `EXTRACTION_MODEL` override the IDs. Defaults: `gemini-2.5-flash` (reasoning) and `gemini-2.5-flash-lite` (extraction).
+- **Trade-off:** low free-tier rate limits make runs slower, and free-tier data may be used by Google (all demo data is fictional). Claude stays one env var away.
