@@ -1,5 +1,5 @@
 {
-  "id": "b7a63e32-7d44-4309-b7c3-bdbf9a068685",
+  "id": "09b7fff6-7585-4a68-93cb-10805bfb711a",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -653,6 +653,19 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'new'"
+        },
+        "match_result": {
+          "name": "match_result",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "contains_instructions": {
+          "name": "contains_instructions",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "is_sample": {
           "name": "is_sample",

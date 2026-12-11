@@ -1,0 +1,83 @@
+import { describe, it, expect } from "vitest";
+import { threeWayMatch, normaliseVendorName, normaliseInvoiceNumber, toCents } from "./match";
+import { SAMPLE_INVOICES, poByNumber, GOODS_RECEIPTS } from "../db/seed-data";
+
+// Test-only parser for the seed invoice layout, so match tests need no LLM.
+function parse(raw: string) {
+  const money = (label: string) => toCents(Number(raw.match(new RegExp(`${label}[^$]*\\$([\\d.]+)`))![1]));
+  const po = raw.match(/PO Reference: (PO-\d+)/)?.[1] ?? null;
+  const lines = [...raw.matchAll(/^(\S+) \| .+? \| (\d+) \| \$([\d.]+) \|/gm)].map((m) => ({
+    sku: m[1], qty: Number(m[2]), unitPriceCents: toCents(Number(m[3])),
+  }));
+  return { po, lines, subtotalCents: money("Subtotal"), taxCents: money("Tax"), totalCents: money("Total Due") };
+}
+
+function matchSample(key: string) {
+  const inv = parse(SAMPLE_INVOICES.find((s) => s.key === key)!.rawText);
+  const grn = GOODS_RECEIPTS.find((g) => g.poNumber === inv.po);
+  return threeWayMatch({
+    ...inv,
+    poLines: poByNumber(inv.po!).lines,
+    hasReceipt: !!grn,
+    receivedBySku: Object.fromEntries((grn?.lines ?? []).map((l) => [l.sku, l.qtyReceived])),
+  });
+}
+
+const types = (r: ReturnType<typeof threeWayMatch>) => [...new Set(r.discrepancies.map((d) => d.type))];
+
+describe("threeWayMatch on seeded samples", () => {
+  it.each([
+    ["brightline-clean", []],
+    ["cobalt-within-tolerance", []],
+    ["acme-price", ["price_variance"]],
+    ["delta-price", ["price_variance"]],
+    ["fulcrum-short-ship", ["quantity_variance"]],
+    ["granite-over-qty", ["quantity_variance"]],
+    ["evergreen-missing-grn", ["missing_goods_receipt"]],
+    ["granite-total-error", ["total_mismatch"]],
+    ["delta-tax-error", ["tax_mismatch"]],
+    ["juniper-injection", ["price_variance"]],
+  ])("%s → %j", (key, expected) => {
+    expect(types(matchSample(key)).sort()).toEqual([...expected].sort());
+  });
+
+  it("reports the demo variance as +5%", () => {
+    const r = matchSample("acme-price");
+    expect(r.lines[0]).toMatchObject({ status: "price_variance", priceVariancePct: 5 });
+  });
+});
+
+describe("threeWayMatch edge cases", () => {
+  const base = {
+    lines: [{ sku: "A", qty: 10, unitPriceCents: 1000 }],
+    subtotalCents: 10_000, taxCents: 1_000, totalCents: 11_000,
+    poLines: [{ sku: "A", qty: 10, unitPriceCents: 1000 }],
+    hasReceipt: true, receivedBySku: { A: 10 },
+  };
+
+  it("allows exactly 2% price difference but not more", () => {
+    const at = threeWayMatch({ ...base, lines: [{ sku: "A", qty: 10, unitPriceCents: 1020 }], subtotalCents: 10_200, taxCents: 1_020, totalCents: 11_220 });
+    const over = threeWayMatch({ ...base, lines: [{ sku: "A", qty: 10, unitPriceCents: 1021 }], subtotalCents: 10_210, taxCents: 1_021, totalCents: 11_231 });
+    expect(at.discrepancies).toEqual([]);
+    expect(over.discrepancies.map((d) => d.type)).toEqual(["price_variance"]);
+  });
+
+  it("flags items that are not on the PO", () => {
+    const r = threeWayMatch({ ...base, poLines: [{ sku: "B", qty: 10, unitPriceCents: 1000 }] });
+    expect(r.lines[0].status).toBe("not_on_po");
+  });
+
+  it("tolerates 1 cent of rounding", () => {
+    expect(threeWayMatch({ ...base, taxCents: 1_001, totalCents: 11_001 }).discrepancies).toEqual([]);
+  });
+});
+
+describe("normalisers", () => {
+  it("matches vendor names loosely", () => {
+    expect(normaliseVendorName("ACME Steel Ltd.")).toBe(normaliseVendorName("Acme Steel"));
+    expect(normaliseVendorName("Nimbus Trading Co")).toBe("nimbus trading");
+  });
+  it("normalises invoice numbers", () => {
+    expect(normaliseInvoiceNumber("inv h-555")).toBe(normaliseInvoiceNumber("INV-H-555"));
+  });
+});

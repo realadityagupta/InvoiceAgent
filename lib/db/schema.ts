@@ -58,6 +58,8 @@ export const invoices = pgTable(
     taxCents: integer("tax_cents"),
     totalCents: integer("total_cents"),
     status: text("status").notNull().default("new"),
+    matchResult: jsonb("match_result"), // last three_way_match output; approve_payment re-checks it
+    containsInstructions: boolean("contains_instructions").notNull().default(false),
     isSample: boolean("is_sample").notNull().default(false),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
