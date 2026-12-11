@@ -7,11 +7,21 @@ const schemas = Object.fromEntries(
   (Object.keys(toolSchemas) as ToolName[]).map((n) => [n, { inputSchema: toolSchemas[n].input, outputSchema: toolSchemas[n].output }]),
 ) as { [N in ToolName]: { inputSchema: (typeof toolSchemas)[N]["input"]; outputSchema: (typeof toolSchemas)[N]["output"] } };
 
+/**
+ * Where our own tool server lives. In production this must come from APP_URL: the request's
+ * Host header is chosen by the caller, and the MCP secret is sent to this address.
+ */
+function mcpBase(origin: string) {
+  if (process.env.APP_URL) return process.env.APP_URL.replace(/\/$/, "");
+  if (process.env.NODE_ENV === "production") throw new Error("APP_URL is not set");
+  return origin; // local development only
+}
+
 export async function connectInvoiceTools(origin: string) {
   const client = await createMCPClient({
     transport: {
       type: "http",
-      url: `${process.env.APP_URL || origin}/api/mcp`,
+      url: `${mcpBase(origin)}/api/mcp`,
       headers: { authorization: `Bearer ${process.env.MCP_SECRET}` },
     },
   });

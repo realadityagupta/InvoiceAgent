@@ -13,7 +13,7 @@ export const STATUS: Record<string, { label: string; tone: Tone }> = {
   clarification_requested: { label: "Asked supplier to fix", tone: "orange" },
   held: { label: "On hold", tone: "purple" },
   stopped: { label: "Stopped", tone: "gray" },
-  failed: { label: "Something went wrong", tone: "red" },
+  failed: { label: "Didn't finish", tone: "red" },
   step_limit: { label: "Didn't finish", tone: "red" },
 };
 
@@ -38,13 +38,13 @@ export function auditSentence(action: string, invoiceId: number | null, details:
   const inv = invoiceId ? `invoice #${invoiceId}` : "an invoice";
   switch (action) {
     case "run_started": return `Started checking ${inv}`;
-    case "extracted": return `Agent read ${inv}${details?.containsInstructions ? " (it contained hidden instructions to the AI, which were ignored)" : ""}`;
-    case "flagged": return `Agent set ${inv} aside for review`;
-    case "clarification_drafted": return `Agent drafted a message to the supplier about ${inv}`;
+    case "extracted": return `BillBot read ${inv}${details?.containsInstructions ? " (it contained hidden instructions to the AI, which were ignored)" : ""}`;
+    case "flagged": return `BillBot set ${inv} aside for review`;
+    case "clarification_drafted": return `BillBot drafted a message to the supplier about ${inv}`;
     case "payment_approved": return `Payment of ${usd(Number(details?.amount ?? 0))} approved for ${inv}`;
     case "payment_rejected": return `Payment for ${inv} rejected${details?.reason ? `: "${details.reason}"` : ""}`;
-    case "run_completed": return `Agent finished checking ${inv}`;
-    case "run_awaiting_approval": return `Agent is waiting for approval on ${inv}`;
+    case "run_completed": return `BillBot finished checking ${inv}`;
+    case "run_awaiting_approval": return `BillBot is waiting for your approval on ${inv}`;
     case "run_stopped": return `Check of ${inv} was stopped`;
     case "run_failed": return `Check of ${inv} failed`;
     case "run_step_limit": return `Check of ${inv} hit the step limit`;
@@ -52,4 +52,21 @@ export function auditSentence(action: string, invoiceId: number | null, details:
     case "demo_reset": return "Demo data was reset";
     default: return action.replaceAll("_", " ");
   }
+}
+
+type MatchLine = { sku: string; invoiceQty: number; poQty: number | null; receivedQty: number | null; priceVariancePct: number | null };
+
+/** One short plain sentence for a problem the match found, using item names instead of codes. */
+export function describeProblem(d: { type: string; message: string; sku?: string }, names: Record<string, string> = {}, lines: MatchLine[] = []): string {
+  const name = d.sku ? names[d.sku] ?? d.sku : null;
+  const l = d.sku ? lines.find((x) => x.sku === d.sku) : undefined;
+  if (d.type === "price_variance" && name && l?.priceVariancePct != null) {
+    return `${name} billed ${Math.abs(l.priceVariancePct)}% ${l.priceVariancePct > 0 ? "over" : "under"} the agreed price`;
+  }
+  if (d.type === "quantity_variance" && name && l) {
+    if (l.poQty == null) return `${name} wasn't on our order`;
+    if (l.invoiceQty > l.poQty) return `${name}: billed ${l.invoiceQty - l.poQty} more than ordered`;
+    if (l.receivedQty != null && l.invoiceQty > l.receivedQty) return `${name}: billed ${l.invoiceQty - l.receivedQty} more than arrived`;
+  }
+  return PROBLEM[d.type] ?? d.message;
 }

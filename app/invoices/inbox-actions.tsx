@@ -1,5 +1,6 @@
 "use client";
 import { useActionState, useTransition } from "react";
+import { RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -34,9 +35,14 @@ export function ResetDemoButton() {
       variant="outline"
       disabled={pending}
       onClick={() => {
-        if (confirm("Reset the shared demo data? All runs and pasted invoices will be removed.")) start(() => resetDemo());
+        if (!confirm("Start the demo over? Every bill goes back to \"Not checked yet\", pasted bills are removed and History is cleared.")) return;
+        start(async () => {
+          const res = await resetDemo();
+          if (res?.error) alert(res.error);
+        });
       }}
     >
+      <RotateCcw className={pending ? "size-4 animate-spin [animation-direction:reverse]" : "size-4"} />
       {pending ? "Resetting…" : "Reset demo"}
     </Button>
   );

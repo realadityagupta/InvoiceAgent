@@ -102,6 +102,9 @@ export async function finishRun(runId: string, invoiceId: number, messages: UIMe
     invoiceStatus = "held";
   }
 
+  // A run that ends without a decision must not leave the invoice looking "in progress" forever.
+  if (!invoiceStatus && invoice?.status === "processing") invoiceStatus = status === "stopped" ? "new" : "failed";
+
   await db
     .update(s.agentRuns)
     .set({ status, messages, decision, error: errorMessage, updatedAt: new Date() })

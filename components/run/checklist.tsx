@@ -1,9 +1,10 @@
 import { cn } from "@/lib/utils";
-import { usd } from "@/lib/ui-text";
+import { describeProblem, usd } from "@/lib/ui-text";
 import { toolName, toolError, type ToolPart } from "./types";
 
 type Icon = "ok" | "bad" | "warn" | "wait" | "busy" | "info";
-export type CheckItem = { key: string; icon: Icon; text: string };
+/** `text` is the full sentence; `chip` is the 1-3 word version shown in the step strip. */
+export type CheckItem = { key: string; icon: Icon; text: string; chip?: string; tool?: string };
 
 const RUNNING_TEXT: Record<string, string> = {
   extract_invoice: "Reading the invoice…",
@@ -20,46 +21,58 @@ const RUNNING_TEXT: Record<string, string> = {
 /** Turns the agent's tool calls into plain sentences. */
 export function checklistItems(parts: ToolPart[]): CheckItem[] {
   const items: CheckItem[] = [];
+  let names: Record<string, string> = {};
   for (const p of parts) {
     const name = toolName(p);
     if (name === "submit_decision") continue;
+    const before = items.length;
+    pushFor(p, name);
+    for (const it of items.slice(before)) it.tool = name;
+  }
+  return items;
+
+  function pushFor(p: ToolPart, name: string) {
     const key = p.toolCallId;
     const err = toolError(p);
     const o = (p.output ?? {}) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-    if (err) { items.push({ key, icon: "bad", text: `Couldn't complete a check: ${err.replace(/^\w+ failed: /, "")}` }); continue; }
-    if (p.state === "approval-requested") { items.push({ key, icon: "wait", text: "Waiting for your approval" }); continue; }
-    if (p.state === "output-denied") { items.push({ key, icon: "info", text: "You rejected the payment" }); continue; }
-    if (p.state !== "output-available") { items.push({ key, icon: "busy", text: RUNNING_TEXT[name] ?? "Working…" }); continue; }
+    if (err) { items.push({ key, icon: "bad", text: `Couldn't complete a check: ${err.replace(/^\w+ failed: /, "")}`, chip: "A check failed" }); return; }
+    if (p.state === "approval-requested") { items.push({ key, icon: "wait", text: "Waiting for your approval", chip: "Waiting for your OK" }); return; }
+    if (p.state === "output-denied") { items.push({ key, icon: "info", text: "You rejected the payment", chip: "You said no" }); return; }
+    if (p.state !== "output-available") { items.push({ key, icon: "busy", text: RUNNING_TEXT[name] ?? "Working…" }); return; }
 
     switch (name) {
       case "extract_invoice":
-        items.push({ key, icon: "ok", text: `Read the invoice: ${o.lines?.length ?? 0} item(s), total ${usd(o.total)}` });
-        if (o.containsInstructions) items.push({ key: key + "-warn", icon: "warn", text: "The invoice contains hidden instructions to the AI. They were ignored." });
+        names = Object.fromEntries(((o.lines ?? []) as { sku: string; description: string }[]).map((l) => [l.sku, l.description]));
+        items.push({ key, icon: "ok", text: `Read the invoice: ${o.lines?.length ?? 0} item(s), total ${usd(o.total)}`, chip: `${o.lines?.length ?? 0} items · ${usd(o.total)}` });
+        if (o.containsInstructions) items.push({ key: key + "-warn", icon: "warn", text: "The invoice contains hidden instructions to the AI. They were ignored.", chip: "Hidden AI instructions ignored" });
         break;
       case "get_vendor":
-        items.push(o.found ? { key, icon: "ok", text: `Supplier is known: ${o.vendor.name}` } : { key, icon: "bad", text: "Supplier is not in our supplier list" });
+        items.push(o.found ? { key, icon: "ok", text: `Supplier is known: ${o.vendor.name}`, chip: "Known supplier" } : { key, icon: "bad", text: "Supplier is not in our supplier list", chip: "Unknown supplier" });
         break;
       case "get_purchase_order":
-        items.push(o.found ? { key, icon: "ok", text: `Found what we ordered (${o.po.poNumber})` } : { key, icon: "bad", text: "No matching purchase order found" });
+        items.push(o.found ? { key, icon: "ok", text: `Found what we ordered (${o.po.poNumber})`, chip: o.po.poNumber } : { key, icon: "bad", text: "No matching purchase order found", chip: "No order" });
         break;
       case "get_goods_receipt":
-        items.push(o.found ? { key, icon: "ok", text: "Found what arrived at the warehouse" } : { key, icon: "bad", text: "Nothing has been recorded as delivered" });
+        items.push(o.found ? { key, icon: "ok", text: "Found what arrived at the warehouse", chip: "Delivery" } : { key, icon: "bad", text: "Nothing has been recorded as delivered", chip: "No delivery" });
         break;
       case "check_duplicate":
-        items.push(o.duplicate ? { key, icon: "bad", text: `Already billed before: ${o.reason}` } : { key, icon: "ok", text: "Not a duplicate bill" });
+        items.push(o.duplicate ? { key, icon: "bad", text: `Already billed before: ${o.reason}`, chip: "Billed before" } : { key, icon: "ok", text: "Not a duplicate bill", chip: "Not a repeat" });
         break;
       case "three_way_match": {
-        const n = o.discrepancies?.length ?? 0;
-        items.push(n === 0 ? { key, icon: "ok", text: "Prices, quantities and totals all match" } : { key, icon: "bad", text: `Found ${n} problem${n > 1 ? "s" : ""} comparing ordered, received and billed` });
+        const list = (o.discrepancies ?? []) as { type: string; message: string; sku?: string }[];
+        if (!list.length) items.push({ key, icon: "ok", text: "Prices, quantities and totals all match", chip: "Everything matches" });
+        list.forEach((d, n) => {
+          const text = describeProblem(d, names, o.lines);
+          items.push({ key: `${key}-${n}`, icon: "bad", text, chip: text });
+        });
         break;
       }
-      case "flag_invoice": items.push({ key, icon: "info", text: "Set the invoice aside for a person to review" }); break;
-      case "request_vendor_clarification": items.push({ key, icon: "info", text: "Drafted a message asking the supplier to fix it" }); break;
-      case "approve_payment": items.push({ key, icon: "ok", text: `You approved the payment of ${usd(o.amount)}` }); break;
+      case "flag_invoice": items.push({ key, icon: "info", text: "Set the invoice aside for a person to review", chip: "Held for review" }); break;
+      case "request_vendor_clarification": items.push({ key, icon: "info", text: "Drafted a message asking the supplier to fix it", chip: "Note to supplier drafted" }); break;
+      case "approve_payment": items.push({ key, icon: "ok", text: `You approved the payment of ${usd(o.amount)}`, chip: `Paid ${usd(o.amount)}` }); break;
       default: items.push({ key, icon: "ok", text: name });
     }
   }
-  return items;
 }
 
 const ICONS: Record<Icon, { char: string; cls: string }> = {

@@ -17,4 +17,11 @@ export const AGENT_CONFIG = {
 export const DEMO_LIMITS = {
   runsPerSession: Number(process.env.RUNS_PER_SESSION ?? 10),
   dailyUsdCap: Number(process.env.DAILY_USD_CAP ?? 3),
+  // Free-tier models report $0 cost, so the USD cap alone can't stop a flood: also cap run counts.
+  runsPerIpPerDay: Number(process.env.RUNS_PER_IP ?? 20),
+  runsPerDay: Number(process.env.DAILY_RUN_CAP ?? 150),
+  pastesPerHour: 10,
+  pastesPerHourGlobal: 60,
+  resetsPerHour: 6,
+  resetCooldownMs: 30_000,
 };

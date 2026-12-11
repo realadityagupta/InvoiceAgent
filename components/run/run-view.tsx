@@ -1,13 +1,22 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Files, FileText, Route, Scale } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses, type UIMessage } from "ai";
 import { AnswerBanner, type Phase } from "./answer-banner";
-import { Checklist, checklistItems } from "./checklist";
+import { checklistItems } from "./checklist";
+import { Pipeline, type Outcome } from "./pipeline";
+import { InvoicePaper } from "@/components/invoice-paper";
 import { ComparisonTable } from "./comparison-table";
+import { DocumentSet, type DocsData } from "./document-set";
 import { Timeline } from "./timeline";
 import { isToolPart, toolError, type ToolPart, type RunInfo, type MatchResult } from "./types";
+
+/** The server's own reason (e.g. a daily limit), when a request was refused before the check started. */
+function serverMessage(error: Error | undefined): string | null {
+  try { return (JSON.parse(error?.message ?? "") as { error?: string }).error ?? null; } catch { return null; }
+}
 
 type Props = {
   invoiceId: number;
@@ -39,6 +48,8 @@ function RunSession({
 }) {
   const router = useRouter();
   const [info, setInfo] = useState<RunInfo | null>(initialInfo);
+  // Open before a check starts, so people see what they're about to check.
+  const [showBill, setShowBill] = useState(initialMessages.length === 0);
 
   // After each stream ends, read the persisted outcome: the decision shown is the
   // server's guardrail-checked one, not whatever the model submitted.
@@ -73,8 +84,18 @@ function RunSession({
   const pending = parts.find((p) => p.type === "tool-approve_payment" && p.state === "approval-requested");
   const done = (name: string) => parts.findLast((p) => p.type === `tool-${name}` && p.state === "output-available" && !toolError(p));
   const match = done("three_way_match")?.output as MatchResult | undefined;
-  const extracted = done("extract_invoice")?.output as { lines?: { sku: string; description: string }[] } | undefined;
-  const names = Object.fromEntries((extracted?.lines ?? []).map((l) => [l.sku, l.description]));
+  const docs: DocsData = {
+    invoice: done("extract_invoice")?.output as DocsData["invoice"],
+    po: done("get_purchase_order")?.output as DocsData["po"],
+    delivery: done("get_goods_receipt")?.output as DocsData["delivery"],
+  };
+  const names = Object.fromEntries((docs.invoice?.lines ?? []).map((l) => [l.sku, l.description]));
+  // The paper being read right now gets a scan line.
+  const working = busy ? parts.findLast((p) => p.state === "input-streaming" || p.state === "input-available") : undefined;
+  const scanning = ({
+    "tool-extract_invoice": ["invoice"], "tool-get_purchase_order": ["po"], "tool-get_goods_receipt": ["delivery"],
+    "tool-three_way_match": ["po", "delivery", "invoice"],
+  } as Record<string, ("invoice" | "po" | "delivery")[]>)[working?.type ?? ""] ?? [];
   const vendorMessage = (parts.findLast((p) => p.type === "tool-request_vendor_clarification")?.input?.message as string) ?? null;
 
   let phase: Phase;
@@ -83,10 +104,23 @@ function RunSession({
   else if (info?.decision) phase = { kind: "decided", decision: info.decision, vendorMessage };
   else if (info?.status === "stopped") phase = { kind: "stopped" };
   else if (info?.status === "step_limit") phase = { kind: "step_limit" };
-  else if (error || info?.status === "failed") phase = { kind: "failed", message: info?.error ?? "The connection to the agent was interrupted." };
+  else if (error || info?.status === "failed") phase = { kind: "failed", message: info?.error ?? serverMessage(error) ?? "The connection to the agent was interrupted." };
   else if (info?.status === "running") phase = { kind: "running_elsewhere" };
   else if (messages.length === 0) phase = { kind: "idle" };
   else phase = { kind: "running", current: "Finishing up…" };
+
+  const outcome: Outcome =
+    phase.kind === "awaiting" ? "wait"
+    : phase.kind === "decided" ? (phase.decision.status === "approved" ? "ok" : phase.decision.status === "held" ? "wait" : "bad")
+    : null;
+
+  // A check running in another tab: keep reloading server data until it finishes.
+  const elsewhere = phase.kind === "running_elsewhere";
+  useEffect(() => {
+    if (!elsewhere) return;
+    const t = setInterval(() => router.refresh(), 3000);
+    return () => clearInterval(t);
+  }, [elsewhere, router]);
 
   return (
     <div className="space-y-6">
@@ -99,31 +133,39 @@ function RunSession({
         onDecide={(approved, reason) => addToolApprovalResponse({ id: pending!.approval!.id, approved, reason })}
       />
 
-      {items.length > 0 && (
-        <section className="rounded-xl border bg-white p-5">
-          <h2 className="mb-3 font-semibold">What the agent checked</h2>
-          <Checklist items={items} />
+      {phase.kind !== "idle" && <Pipeline items={items} running={busy} outcome={outcome} />}
+
+      {match && (
+        <section className="animate-pop rounded-2xl border bg-white p-5 shadow-sm">
+          <h2 className="mb-1 flex items-center gap-2 font-semibold"><Scale className="size-5 text-slate-500" /> Ordered vs. arrived vs. billed</h2>
+          <p className="mb-3 text-xs text-slate-500">One row per item. Values that match are faded, so only the differences stand out.</p>
+          <ComparisonTable
+            result={match}
+            names={names}
+            docs={{ po: docs.po?.po?.poNumber, delivery: docs.delivery?.receipts.map((r) => r.grnNumber).join(", "), invoice: docs.invoice?.invoiceNumber }}
+          />
         </section>
       )}
 
-      {match && (
-        <section className="rounded-xl border bg-white p-5">
-          <h2 className="mb-3 font-semibold">Ordered vs received vs billed</h2>
-          <ComparisonTable result={match} names={names} />
+      {phase.kind !== "idle" && (docs.invoice || busy) && (
+        <section className="rounded-2xl border bg-white p-5 shadow-sm">
+          <h2 className="mb-1 flex items-center gap-2 font-semibold"><Files className="size-5 text-slate-500" /> The three papers</h2>
+          <p className="mb-4 text-xs text-slate-500">Our order, the delivery note and the supplier&apos;s bill. Point at an item to find it on all three.</p>
+          <DocumentSet data={docs} match={match} scanning={scanning} />
         </section>
       )}
 
       <section className="space-y-2">
-        <details className="rounded-xl border bg-white p-4">
-          <summary className="cursor-pointer text-sm font-medium">Show the original invoice</summary>
-          <p className="mt-2 text-xs text-slate-500">This is exactly what the supplier sent. The agent treats it as untrusted data.</p>
-          <pre className="mt-2 overflow-x-auto whitespace-pre-wrap rounded bg-slate-50 p-3 font-mono text-xs leading-relaxed">{rawText}</pre>
+        <details className="group rounded-2xl border bg-white p-4" open={showBill} onToggle={(e) => setShowBill(e.currentTarget.open)}>
+          <summary className="flex cursor-pointer items-center gap-2 text-sm font-medium"><FileText className="size-4 text-slate-500" /> The bill the supplier sent</summary>
+          <p className="mt-1 text-xs text-slate-500">Laid out from exactly what the supplier sent. The robot treats everything on it as untrusted.</p>
+          <div className="mt-4"><InvoicePaper raw={rawText} /></div>
         </details>
         {messages.length > 0 && (
-          <details className="rounded-xl border bg-white p-4">
-            <summary className="cursor-pointer text-sm font-medium">Show technical log (for developers)</summary>
-            <p className="mt-2 text-xs text-slate-500">Every tool the AI called, with its exact input and output.</p>
-            <div className="mt-3"><Timeline messages={messages} /></div>
+          <details className="rounded-2xl border bg-white p-4">
+            <summary className="flex cursor-pointer items-center gap-2 text-sm font-medium"><Route className="size-4 text-slate-500" /> How the check went, step by step</summary>
+            <p className="mt-1 text-xs text-slate-500">Every question the robot asked and what came back. Developers: press a <code>{"{ }"}</code> tag for the exact input and output.</p>
+            <div className="mt-4"><Timeline messages={messages} /></div>
           </details>
         )}
       </section>
