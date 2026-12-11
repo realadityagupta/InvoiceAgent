@@ -11,8 +11,7 @@ export const AGENT_CONFIG = {
   toolTimeoutMs: 10_000,
   extractTimeoutMs: 25_000, // extraction is an LLM call, so it gets longer than DB tools
   toolRetries: 1,
-  // "google" (free tier, default) or "anthropic". Swapping is config-only thanks to the AI SDK.
-  provider: (process.env.MODEL_PROVIDER ?? "google") as "google" | "anthropic",
+  stepTimeoutMs: 45_000, // one model call; a hung free-tier request fails the step instead of the whole run
 };
 
 export const DEMO_LIMITS = {

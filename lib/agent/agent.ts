@@ -29,6 +29,7 @@ export function createInvoiceAgent(tools: InvoiceTools) {
     toolApproval: { approve_payment: "user-approval" },
     experimental_toolApprovalSecret: approvalSecret(),
     maxRetries: 2,
+    timeout: { stepMs: AGENT_CONFIG.stepTimeoutMs },
     providerOptions,
     telemetry: { functionId: "invoice-agent" },
   });
