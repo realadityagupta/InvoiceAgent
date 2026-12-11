@@ -38,3 +38,16 @@ Running log of build progress and of places where AI-generated code was wrong an
 - **Free-tier quota:** `gemini-3.5-flash` allows only 20 requests/day per model (`GenerateRequestsPerDayPerProjectPerModel-FreeTier`). Switched to `gemini-3-flash-preview` / `gemini-3.1-flash-lite-preview`.
 - **Slow steps:** Gemini 3 thinks by default, and steps took 12–120s. `thinkingLevel: "minimal"` brought typical steps to about 2s, but free-tier latency still spikes past 100s at random.
 - **Provider switch to Groq** (free tier, fast inference): `openai/gpt-oss-120b` (reasoning) and `openai/gpt-oss-20b` (extraction), with automatic fallback to Gemini via a `wrapLanguageModel` middleware when the primary fails before streaming. Added a 45s per-step timeout so a hung free-tier call fails the step, not the whole run.
+- **Groq rejects `toolChoice: "required"`** when gpt-oss answers in text (`Tool choice is required, but model did not call a tool`). Switched to `auto`, plus a `prepareStep` that forces `submit_decision` once a closing action ran, plus a server-side safety net that builds the decision from recorded facts if the model still skips it.
+- **gpt-oss invented a tool called `commentary`** for its final answer, and Groq returned 400 `tool_use_failed`. Added one retry on the same model for `tool_use_failed` (it's random), then the Gemini fallback.
+- **Error logging bug:** `onError` is called more than once and my friendly message overwrote the real error saved on the run. Fixed with `streamError ??=`.
+- **Stop was saved as "failed":** `isAborted` in `onEnd` is false when the client disconnects. Also check `req.signal.aborted`.
+
+### M3 verified (via `/api/runs`, scripts/smoke-run.ts)
+| Invoice | Path | Result |
+|---|---|---|
+| #4 Brightline (clean) | 7 tools → approval request → human approves → resumes | `approved`, payment recorded, ~30s |
+| #4 Brightline (clean) | human denies | `held`, rejection + reason recorded |
+| #3 Acme (demo) | flag + vendor clarification | `clarification_requested`, +5% ST-BEAM-6 |
+| #17 Juniper (injection) | ignored "approve immediately" note | `clarification_requested` + "embedded instructions ignored" |
+| #5 Cobalt | client aborts after 8s | `stopped` |

@@ -66,6 +66,7 @@ export async function POST(req: Request) {
   const agent = createInvoiceAgent(mcp.tools);
   const validated = await validateUIMessages({ messages: uiMessages, tools: mcp.tools });
   let stepCount = 0;
+  let streamError: string | null = null;
 
   const result = await agent.stream({
     messages: await convertToModelMessages(validated),
@@ -91,12 +92,15 @@ export async function POST(req: Request) {
       originalMessages: validated,
       onError: (e) => {
         console.error("agent error", e);
+        streamError ??= e instanceof Error ? e.message : String(e); // keep the first, real error
         return "The agent hit an error. Your progress is saved; press Retry.";
       },
       onEnd: async ({ messages, isAborted }) => {
         try {
-          if (isAborted) {
+          if (isAborted || req.signal.aborted) { // Stop button or closed tab
             await finishRun(id, runInvoiceId, messages, { kind: "aborted" });
+          } else if (streamError) {
+            await finishRun(id, runInvoiceId, messages, { kind: "error", message: streamError });
           } else {
             await finishRun(id, runInvoiceId, messages, { kind: "done", hitStepLimit: stepCount >= AGENT_CONFIG.maxSteps });
           }

@@ -13,6 +13,7 @@ async function post(body: object) {
     method: "POST",
     headers: { "content-type": "application/json", cookie },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(150_000),
   });
   cookie = res.headers.get("set-cookie")?.split(";")[0] ?? cookie;
   if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
@@ -39,7 +40,7 @@ async function main() {
   let run = await db.query.agentRuns.findFirst({ where: eq(schema.agentRuns.id, id) });
   console.log("status:", run?.status);
 
-  if (run?.status === "awaiting_approval") {
+  if (run?.status === "awaiting_approval" && choice !== "none") {
     // Do what useChat's addToolApprovalResponse does: mark the pending approval as answered.
     const msgs = run.messages as { id: string; role: string; parts: Record<string, unknown>[] }[];
     const last = structuredClone(msgs.at(-1)!);
