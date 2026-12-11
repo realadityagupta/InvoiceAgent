@@ -3,7 +3,7 @@
 import { and, eq, ne, inArray } from "drizzle-orm";
 import { generateText, Output } from "ai";
 import { db, schema as s } from "../db";
-import { extractionModel } from "../agent/models";
+import { extractionModel, providerOptions } from "../agent/models";
 import { ExtractedInvoiceSchema, type ToolInput, type ToolOutput } from "./schemas";
 import { threeWayMatch, normaliseVendorName, normaliseInvoiceNumber, toCents } from "./match";
 import { ToolError } from "./wrap";
@@ -33,6 +33,7 @@ export async function extractInvoice({ invoiceId }: ToolInput<"extract_invoice">
     prompt: `<untrusted_invoice>\n${inv.rawText}\n</untrusted_invoice>`,
     output: Output.object({ schema: ExtractedInvoiceSchema }),
     maxOutputTokens: 1500,
+    providerOptions,
     telemetry: { functionId: "extract_invoice" },
   });
 
