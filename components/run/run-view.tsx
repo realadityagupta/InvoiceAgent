@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses, type UIMessage } from "ai";
@@ -17,26 +17,17 @@ type Props = {
 };
 
 export function RunView({ invoiceId, initialRun }: Props) {
-  const [session, setSession] = useState(
-    initialRun ? { id: initialRun.id, messages: initialRun.messages, info: initialRun.info as RunInfo | null, canAct: initialRun.canAct, autoStart: false } : null,
+  const fresh = () => ({ id: crypto.randomUUID(), messages: [] as UIMessage[], info: null as RunInfo | null, canAct: true });
+  const [session, setSession] = useState(() =>
+    initialRun ? { id: initialRun.id, messages: initialRun.messages, info: initialRun.info as RunInfo | null, canAct: initialRun.canAct } : fresh(),
   );
-  const start = () => setSession({ id: crypto.randomUUID(), messages: [], info: null, canAct: true, autoStart: true });
-
-  if (!session) {
-    return (
-      <div className="rounded-lg border border-dashed bg-white p-8 text-center">
-        <p className="mb-4 text-sm text-slate-600">The agent hasn&apos;t run on this invoice yet.</p>
-        <Button onClick={start}>Run agent</Button>
-      </div>
-    );
-  }
-  return <RunSession key={session.id} invoiceId={invoiceId} {...session} onRestart={start} />;
+  return <RunSession key={session.id} invoiceId={invoiceId} {...session} onRestart={() => setSession(fresh())} />;
 }
 
 function RunSession({
-  id, invoiceId, messages: initialMessages, info: initialInfo, canAct, autoStart, onRestart,
+  id, invoiceId, messages: initialMessages, info: initialInfo, canAct, onRestart,
 }: {
-  id: string; invoiceId: number; messages: UIMessage[]; info: RunInfo | null; canAct: boolean; autoStart: boolean; onRestart: () => void;
+  id: string; invoiceId: number; messages: UIMessage[]; info: RunInfo | null; canAct: boolean; onRestart: () => void;
 }) {
   const router = useRouter();
   const [info, setInfo] = useState<RunInfo | null>(initialInfo);
@@ -65,20 +56,23 @@ function RunSession({
     onError: () => void refreshInfo(),
   });
 
-  const started = useRef(false);
-  useEffect(() => {
-    if (autoStart && !started.current) {
-      started.current = true; // guards against React strict mode running the effect twice
-      sendMessage({ text: `Run the agent on invoice #${invoiceId}` });
-    }
-  }, [autoStart, invoiceId, sendMessage]);
-
   const busy = status === "submitted" || status === "streaming";
   const toolParts = messages.flatMap((m) => m.parts).filter(isToolPart) as ToolPart[];
   const pending = toolParts.find((p) => p.type === "tool-approve_payment" && p.state === "approval-requested");
   const steps = toolParts.filter((p) => p.type !== "tool-submit_decision").length;
 
+  const notStarted = !busy && !error && !info && messages.length === 0;
   const shownStatus = busy ? "running" : pending ? "awaiting_approval" : (info?.status ?? (error ? "failed" : "running"));
+
+  if (notStarted) {
+    return (
+      <div className="rounded-lg border border-dashed bg-white p-8 text-center">
+        <p className="mb-4 text-sm text-slate-600">The agent hasn&apos;t checked this invoice yet.</p>
+        {/* Started straight from the click (not an effect), so React strict mode can't cancel it. */}
+        <Button onClick={() => sendMessage({ text: `Run the agent on invoice #${invoiceId}` })}>Run agent</Button>
+      </div>
+    );
+  }
   const ended = !busy && !pending && ["stopped", "failed", "step_limit", "completed"].includes(shownStatus);
 
   return (
