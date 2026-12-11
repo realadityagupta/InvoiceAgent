@@ -10,3 +10,14 @@ Running log of build progress and of places where AI-generated code was wrong an
 ### AI fixes
 - **`create-next-app` failed** on the folder name `InvoiceAgent` (npm names can't contain capitals). Fix: scaffolded in a temp folder named `invoice-agent` and copied it in.
 - **`tsc --noEmit` failed** with `Cannot find name 'LayoutProps'`: Next 16 generates route types on demand. Fix: the `typecheck` script now runs `next typegen` first.
+
+## M2: Tools, match math, MCP route (11 Dec 2026)
+- 9 tools: Zod in/out schemas in `lib/tools/schemas.ts`, handlers in `lib/tools/handlers.ts`, pure match in `lib/tools/match.ts`.
+- `/api/mcp` serves them via `mcp-handler` v2 and validates each tool's output before returning it. Errors come back as MCP `isError` results, which the AI SDK passes to the model as `error-text`.
+- `approve_payment` re-checks the business rules on the server: no open discrepancies, amount equals the total, not already approved, duplicate check passed.
+- 19 unit tests: every seeded sample, the tolerance boundary (2.00% passes, 2.01% fails), rounding.
+
+### AI fixes
+- **Wrong test expectation:** I expected the missing-GRN sample to also raise `quantity_variance`. The code skips per-line "received" checks when there is no receipt at all, which is the correct behaviour (one clear discrepancy, not three noisy ones). Fixed the test, not the code.
+- **Outdated API from memory:** wrote `experimental_telemetry` and was about to use `generateObject`. AI SDK 7 uses `telemetry` and `generateText({ output: Output.object(...) })`. Checked against `node_modules/ai/docs` and fixed.
+- **Security gap caught in review:** the first `/api/mcp` route was public, so anyone could call `approve_payment` over MCP and skip the human approval. Added a `MCP_SECRET` bearer check.

@@ -90,6 +90,8 @@ CREATE TABLE "invoices" (
 	"tax_cents" integer,
 	"total_cents" integer,
 	"status" text DEFAULT 'new' NOT NULL,
+	"match_result" jsonb,
+	"contains_instructions" boolean DEFAULT false NOT NULL,
 	"is_sample" boolean DEFAULT false NOT NULL,
 	"created_at" timestamp DEFAULT now() NOT NULL
 );
