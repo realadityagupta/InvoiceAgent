@@ -24,30 +24,41 @@ export const EXTRACTION_MODEL_ID = process.env.EXTRACTION_MODEL || DEFAULTS[prov
 
 const make = (p: Provider, id: string) => (p === "anthropic" ? anthropic(id) : p === "google" ? google(id) : groq(id));
 
+// gpt-oss on Groq sometimes emits a call to a made-up tool (e.g. "commentary"), which Groq rejects
+// with 400 tool_use_failed. It is random, so one retry on the same model usually fixes it.
+const isToolUseFailed = (e: unknown) => String((e as { responseBody?: string }).responseBody ?? "").includes("tool_use_failed");
+
+// Fall back on rate limits, server errors, network failures and repeated tool_use_failed; not on other bad requests.
+const shouldFallBack = (e: unknown) => {
+  const status = (e as { statusCode?: number }).statusCode;
+  return status === undefined || status === 429 || status >= 500 || isToolUseFailed(e);
+};
+
 /**
- * If the primary model fails before streaming starts (rate limit, outage), retry the same
- * call once on the fallback model. Errors mid-stream are not retried: the UI shows Retry.
+ * If the primary model fails before streaming starts, retry once on the primary (tool_use_failed only),
+ * then try the fallback model. Errors mid-stream are not retried: the UI shows Retry.
  */
 function withFallback(primary: ReturnType<typeof make>, fallback: ReturnType<typeof make> | null) {
-  if (!fallback) return primary;
   const fb = fallback;
+  async function attempt<T>(run: () => PromiseLike<T>, runFallback: (() => PromiseLike<T>) | null): Promise<T> {
+    try {
+      return await run();
+    } catch (e) {
+      if (isToolUseFailed(e)) {
+        try {
+          return await run();
+        } catch (e2) {
+          e = e2;
+        }
+      }
+      if (!runFallback || !shouldFallBack(e)) throw e;
+      console.warn(`[model] primary failed, using fallback ${fb?.modelId}:`, (e as Error).message);
+      return runFallback();
+    }
+  }
   const middleware: LanguageModelMiddleware = {
-    wrapGenerate: async ({ doGenerate, params }) => {
-      try {
-        return await doGenerate();
-      } catch (e) {
-        console.warn(`[model] primary failed, using fallback ${fb.modelId}:`, (e as Error).message);
-        return fb.doGenerate(params);
-      }
-    },
-    wrapStream: async ({ doStream, params }) => {
-      try {
-        return await doStream();
-      } catch (e) {
-        console.warn(`[model] primary failed, using fallback ${fb.modelId}:`, (e as Error).message);
-        return fb.doStream(params);
-      }
-    },
+    wrapGenerate: ({ doGenerate, params }) => attempt(doGenerate, fb && (() => fb.doGenerate(params))),
+    wrapStream: ({ doStream, params }) => attempt(doStream, fb && (() => fb.doStream(params))),
   };
   return wrapLanguageModel({ model: primary, middleware });
 }

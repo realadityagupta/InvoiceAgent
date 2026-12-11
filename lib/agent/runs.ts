@@ -31,6 +31,20 @@ export async function addUsage(runId: string, inputTokens: number, outputTokens:
 type ToolPart = { type: string; state?: string; input?: unknown; approval?: { approved?: boolean; reason?: string } };
 const toolParts = (messages: UIMessage[]) => messages.flatMap((m) => m.parts as ToolPart[]).filter((p) => p.type.startsWith("tool-"));
 
+async function decisionFromFacts(invoiceId: number, invoiceStatus: string, match: ToolOutput<"three_way_match"> | null): Promise<Decision> {
+  const drafted = await db.query.clarifications.findFirst({ where: eq(s.clarifications.invoiceId, invoiceId) });
+  const discrepancies = match?.discrepancies ?? [];
+  const status = invoiceStatus === "approved" ? "approved" : drafted ? "clarification_requested" : "flagged";
+  return {
+    status,
+    summary: status === "approved" ? "All checks passed and payment was approved." : `Flagged with ${discrepancies.length} discrepancy(ies).`,
+    reasons: discrepancies.map((d) => d.message).concat("Decision assembled from recorded tool results (agent did not submit one)."),
+    discrepancies,
+    confidence: 0.7,
+    recommendedAction: status === "approved" ? "Release payment" : drafted ? "Wait for the vendor's reply" : "Review in AP queue",
+  };
+}
+
 export type RunEnd =
   | { kind: "aborted" }
   | { kind: "error"; message: string }
@@ -46,6 +60,7 @@ export async function finishRun(runId: string, invoiceId: number, messages: UIMe
   let status: string;
   let decision: Decision | null = null;
   let invoiceStatus: string | null = null;
+  let errorMessage: string | null = end.kind === "error" ? end.message : null;
 
   if (end.kind === "aborted") status = "stopped";
   else if (end.kind === "error") status = "failed";
@@ -66,8 +81,16 @@ export async function finishRun(runId: string, invoiceId: number, messages: UIMe
       if (denied) decision = { ...decision, status: "held" };
       status = "completed";
       invoiceStatus = decision.status;
+    } else if (invoice?.status === "flagged" || invoice?.status === "approved") {
+      // Safety net: the model finished its actions but skipped submit_decision.
+      // Build the decision from recorded facts so the run never ends without one.
+      decision = await decisionFromFacts(invoiceId, invoice.status, invoice.matchResult as ToolOutput<"three_way_match"> | null);
+      if (denied) decision = { ...decision, status: "held" };
+      status = "completed";
+      invoiceStatus = decision.status;
     } else {
       status = end.hitStepLimit ? "step_limit" : "failed";
+      if (!end.hitStepLimit) errorMessage = "The agent stopped without submitting a decision. Press Retry.";
     }
   }
 
@@ -81,7 +104,7 @@ export async function finishRun(runId: string, invoiceId: number, messages: UIMe
 
   await db
     .update(s.agentRuns)
-    .set({ status, messages, decision, error: end.kind === "error" ? end.message : null, updatedAt: new Date() })
+    .set({ status, messages, decision, error: errorMessage, updatedAt: new Date() })
     .where(eq(s.agentRuns.id, runId));
   // Don't overwrite a final invoice status (approved/flagged) set by a tool with a weaker one.
   if (invoiceStatus && invoice?.status !== "approved") {
