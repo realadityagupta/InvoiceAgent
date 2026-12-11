@@ -5,7 +5,7 @@ import { anthropic } from "@ai-sdk/anthropic";
 import { AGENT_CONFIG } from "../config";
 
 const DEFAULTS = {
-  google: { reasoning: "gemini-2.5-flash", extraction: "gemini-2.5-flash-lite" },
+  google: { reasoning: "gemini-3.5-flash", extraction: "gemini-3.5-flash-lite" },
   anthropic: { reasoning: "claude-sonnet-5-5", extraction: "claude-haiku-5-5" },
 };
 
