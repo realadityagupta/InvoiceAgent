@@ -1,5 +1,5 @@
 import {
-  pgTable, serial, text, integer, timestamp, jsonb, boolean, real, uniqueIndex,
+  pgTable, serial, text, integer, timestamp, jsonb, boolean, real, uniqueIndex, index,
 } from "drizzle-orm/pg-core";
 
 // Money is stored as integer cents so matching math never hits float rounding.
@@ -131,3 +131,16 @@ export const auditLog = pgTable("audit_log", {
   details: jsonb("details"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
+
+// Abuse limits (runs started, bills pasted, demo resets). Deliberately NOT cleared by a demo
+// reset, otherwise pressing Reset would also reset everyone's limits.
+export const rateEvents = pgTable(
+  "rate_events",
+  {
+    id: serial("id").primaryKey(),
+    kind: text("kind").notNull(), // run | paste | reset
+    key: text("key").notNull(), // "global", "s:<session>" or "ip:<address>"
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("rate_events_lookup").on(t.kind, t.key, t.createdAt)],
+);

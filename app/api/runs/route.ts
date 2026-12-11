@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { eq } from "drizzle-orm";
+import { eq, gte, sum } from "drizzle-orm";
 import {
   convertToModelMessages, createIdGenerator, createUIMessageStreamResponse, toUIMessageStream, validateUIMessages, generateId, type UIMessage,
 } from "ai";
@@ -9,7 +9,9 @@ import { connectInvoiceTools } from "@/lib/agent/mcp-client";
 import { createInvoiceAgent } from "@/lib/agent/agent";
 import { runPrompt } from "@/lib/agent/prompt";
 import { REASONING_MODEL_ID, costUsd } from "@/lib/agent/models";
-import { AGENT_CONFIG } from "@/lib/config";
+import { AGENT_CONFIG, DEMO_LIMITS as L } from "@/lib/config";
+import { DAY, clientIp, takeToken } from "@/lib/rate-limit";
+import { applyApproval } from "@/lib/agent/approval";
 import { getRun, createRun, finishRun, logStep, addUsage } from "@/lib/agent/runs";
 
 export const maxDuration = 300;
@@ -21,6 +23,18 @@ const Body = z.object({
 });
 
 const fail = (status: number, error: string) => Response.json({ error }, { status });
+
+/** Limits on starting a check: per visitor, per network address, and for the whole site per day. */
+async function runLimitError(sessionId: string): Promise<string | null> {
+  const since = new Date(Date.now() - DAY);
+  const [spent] = await db.select({ usd: sum(s.agentRuns.costUsd) }).from(s.agentRuns).where(gte(s.agentRuns.createdAt, since));
+  if (Number(spent?.usd ?? 0) >= L.dailyUsdCap) return "The demo has used today's budget. Please come back tomorrow.";
+  return takeToken("run", [
+    { key: `s:${sessionId}`, max: L.runsPerSession, windowMs: DAY, message: `You've used your ${L.runsPerSession} checks for today. Please come back tomorrow.` },
+    { key: `ip:${await clientIp()}`, max: L.runsPerIpPerDay, windowMs: DAY, message: "Too many checks from your network today. Please come back tomorrow." },
+    { key: "global", max: L.runsPerDay, windowMs: DAY, message: "The demo has reached today's limit of checks. Please come back tomorrow." },
+  ]);
+}
 
 export async function POST(req: Request) {
   const parsed = Body.safeParse(await req.json().catch(() => null));
@@ -37,6 +51,9 @@ export async function POST(req: Request) {
     if (!invoiceId) return fail(400, "invoiceId is required to start a run");
     const invoice = await db.query.invoices.findFirst({ where: eq(s.invoices.id, invoiceId) });
     if (!invoice) return fail(404, "Invoice not found");
+    if (invoice.status === "processing") return fail(409, "This bill is already being checked");
+    const limited = await runLimitError(sessionId);
+    if (limited) return fail(429, limited);
     await createRun(id, invoiceId, sessionId);
     runInvoiceId = invoiceId;
     uiMessages = [{ id: generateId(), role: "user", parts: [{ type: "text", text: runPrompt(invoiceId) }] }];
@@ -46,13 +63,15 @@ export async function POST(req: Request) {
     if (run.sessionId !== sessionId) return fail(403, "This run belongs to another demo session");
     if (run.status !== "awaiting_approval") return fail(409, `Run is ${run.status}, not awaiting approval`);
     const previous = run.messages as UIMessage[];
-    const incoming = message as UIMessage | undefined;
-    if (!incoming || incoming.role !== "assistant" || incoming.id !== previous.at(-1)?.id) {
+    const last = previous.at(-1);
+    if (!last || (message as { id?: unknown } | undefined)?.id !== last.id) {
       return fail(400, "Expected the pending assistant message with an approval response");
     }
+    const answered = applyApproval(last, message);
+    if (!answered) return fail(400, "Expected an approve or reject answer");
     runInvoiceId = run.invoiceId;
-    uiMessages = [...previous.slice(0, -1), incoming];
-    await db.update(s.agentRuns).set({ status: "running" }).where(eq(s.agentRuns.id, id));
+    uiMessages = [...previous.slice(0, -1), answered];
+    await db.update(s.agentRuns).set({ status: "running", updatedAt: new Date() }).where(eq(s.agentRuns.id, id));
   }
 
   let mcp: Awaited<ReturnType<typeof connectInvoiceTools>>;
