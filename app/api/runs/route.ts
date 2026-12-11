@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { eq } from "drizzle-orm";
 import {
-  convertToModelMessages, createUIMessageStreamResponse, toUIMessageStream, validateUIMessages, generateId, type UIMessage,
+  convertToModelMessages, createIdGenerator, createUIMessageStreamResponse, toUIMessageStream, validateUIMessages, generateId, type UIMessage,
 } from "ai";
 import { db, schema as s } from "@/lib/db";
 import { getSessionId } from "@/lib/session";
@@ -90,6 +90,8 @@ export async function POST(req: Request) {
     stream: toUIMessageStream({
       stream: result.stream,
       originalMessages: validated,
+      // Server-generated ids, so the client's copy of the pending message matches the stored one on resume.
+      generateMessageId: createIdGenerator({ prefix: "msg", size: 16 }),
       onError: (e) => {
         console.error("agent error", e);
         streamError ??= e instanceof Error ? e.message : String(e); // keep the first, real error

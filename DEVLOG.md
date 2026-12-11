@@ -51,3 +51,13 @@ Running log of build progress and of places where AI-generated code was wrong an
 | #3 Acme (demo) | flag + vendor clarification | `clarification_requested`, +5% ST-BEAM-6 |
 | #17 Juniper (injection) | ignored "approve immediately" note | `clarification_requested` + "embedded instructions ignored" |
 | #5 Cobalt | client aborts after 8s | `stopped` |
+
+## M4: UI (11 Dec 2026)
+- Pages: `/` (overview + samples), `/invoices` (inbox, paste dialog, reset), `/invoices/[id]` (document + live run), `/audit`.
+- Run view: `useChat` with a transport that sends only new data (start → invoiceId, resume → the approval message). Live timeline of every tool call with state icons; generative UI for the match table, discrepancies, vendor message draft, approval panel and decision card. Stop / Retry / Run again, plus the stopped, step-limit, failed and awaiting-approval states. The decision shown is the server's guardrail-checked one, read from `GET /api/runs/[id]`.
+
+### AI fixes
+- **shadcn CLI generated `import { cn } from "cn"`** and installed an unrelated npm package `cn`. Replaced with the standard `clsx` + `tailwind-merge` helper and uninstalled the package (no unknown dependencies).
+- **Wrong inbox filter:** I first wrote a `where` clause that was always true (`rawText = rawText`), so the paid historic records would have shown in the inbox. Replaced it with an explicit `rawText <> '(historic record)'`.
+- **`export const dynamic = "force-dynamic"` → 500 on every page.** This Next 16 project has `cacheComponents` on, where that config is invalid. Removed it; DB-backed parts now render inside `<Suspense>` with `await connection()`.
+- **Message ids would not have matched on resume.** Without `generateMessageId` in `toUIMessageStream`, the browser invents its own id for the assistant message, and the route's "only the pending message may change" check would reject every approval. The smoke test hid this because it read the message from the DB. Added server-side ids and changed the smoke test to rebuild the message from the stream like `useChat` (ids now match: `msg-5R9g…` on both sides).
