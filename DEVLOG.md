@@ -62,3 +62,13 @@ Running log of build progress and of places where AI-generated code was wrong an
 - **`export const dynamic = "force-dynamic"` → 500 on every page.** This Next 16 project has `cacheComponents` on, where that config is invalid. Removed it; DB-backed parts now render inside `<Suspense>` with `await connection()`.
 - **Message ids would not have matched on resume.** Without `generateMessageId` in `toUIMessageStream`, the browser invents its own id for the assistant message, and the route's "only the pending message may change" check would reject every approval. The smoke test hid this because it read the message from the DB. Added server-side ids and changed the smoke test to rebuild the message from the stream like `useChat` (ids now match: `msg-5R9g…` on both sides).
 - **"Running" forever with 0 tool calls (found by the user).** "Run agent" started the run from a `useEffect`. In dev, React strict mode mounts twice, and the remount cancelled the request before it was sent (no run reached the server). The page then fell back to "running" because there was no status yet. Fix: the run now starts directly from the button click, and a run that hasn't started shows an idle state instead of a fake "running".
+
+## UI redesign: answer-first, plain English (12 Dec 2026)
+User feedback: "nothing is understandable". The first UI showed developer terms (`three_way_match`, "tool calls", raw JSON) and buried the outcome.
+- Invoice page now leads with one plain answer banner and its action: "Check this invoice", "Checking… (current step)" + Stop, "✅ Everything matches. Approve payment of $X?", "⚠️ Don't pay yet: charged more than the agreed price" + drafted supplier note, "You stopped this check", "Something went wrong" + Try again.
+- Below it: a plain checklist ("✓ Supplier is known", "✗ Found 1 problem comparing…"), an "Ordered vs received vs billed" table, and collapsible "original invoice" and "technical log (for developers)".
+- Inbox: plain statuses ("Needs your approval", "Problem found"), counters, short guidance. Home: 3-step "How it works". Audit: one readable sentence per event.
+- All wording lives in `lib/ui-text.ts`.
+
+### AI fix
+- **A run in progress elsewhere showed as "not checked yet".** The page shows the latest run; one started in another tab (or before a reload) had no messages yet, so it fell through to the idle state. Added a "being checked right now" state with Refresh, and keyed `RunView` on the latest run id so Refresh actually loads the newer run.
