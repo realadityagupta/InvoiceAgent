@@ -32,7 +32,7 @@ const EXAMPLES = [
 const FACTS: { value: number; prefix?: string; suffix: string; label: string; fix: string; source: string; year: string; href: string }[] = [
   {
     value: 74, suffix: "%",
-    label: "of US organizations were targeted by business email compromise in 2025: fake or altered bills and payment requests.",
+    label: "of organizations surveyed by the AFP were targeted by business email compromise in 2025: fake or altered bills and payment requests.",
     fix: "Unknown suppliers and bills that try to instruct the AI are stopped.",
     source: "AFP Payments Fraud and Control Survey", year: "2026",
     href: "https://www.financialprofessionals.org/about/learn-more/press-releases/Details/over-75-percent-of-us-firms-experienced-payments-fraud-in-2025-while-ai-adoption-for-fraud-mitigation-lags",
@@ -42,6 +42,7 @@ const FACTS: { value: number; prefix?: string; suffix: string; label: string; fi
     label: "lost to business email compromise in 2025, from reports to the FBI alone. Up from $2.77 billion in 2024.",
     fix: "Nothing is paid without a matching order, a delivery and your click.",
     source: "FBI IC3 Internet Crime Report", year: "2025",
+    // TODO: link the FBI's own IC3 2025 report once its URL is verified; this is ABA Banking Journal's coverage of it.
     href: "https://bankingjournal.aba.com/2026/04/fbi-cybercrime-losses-increased-26-in-2025/",
   },
   {
