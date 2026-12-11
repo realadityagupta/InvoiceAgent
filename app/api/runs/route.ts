@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { eq, gte, sum } from "drizzle-orm";
+import { and, eq, gte, ne, sum } from "drizzle-orm";
 import {
   convertToModelMessages, createIdGenerator, createUIMessageStreamResponse, toUIMessageStream, validateUIMessages, generateId, type UIMessage,
 } from "ai";
@@ -36,7 +36,45 @@ async function runLimitError(sessionId: string): Promise<string | null> {
   ]);
 }
 
+/**
+ * Marks the bill as being checked in one atomic step, so two starts at once can't both win.
+ * If it's busy with this visitor's own check (typically one they just pressed Stop on), waits
+ * up to ~3s for that check's cleanup to finish instead of refusing straight away.
+ */
+async function claimInvoice(invoiceId: number, sessionId: string): Promise<boolean> {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const claimed = await db
+      .update(s.invoices)
+      .set({ status: "processing" })
+      .where(and(eq(s.invoices.id, invoiceId), ne(s.invoices.status, "processing")))
+      .returning({ id: s.invoices.id });
+    if (claimed.length) return true;
+    const own = await db.query.agentRuns.findFirst({
+      where: and(eq(s.agentRuns.invoiceId, invoiceId), eq(s.agentRuns.status, "running"), eq(s.agentRuns.sessionId, sessionId)),
+    });
+    if (!own) return false; // someone else is checking it
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  return false;
+}
+
+/**
+ * Only our own pages may call this. Requiring JSON forces a CORS preflight for cross-site fetches,
+ * and the Origin / Sec-Fetch-Site checks refuse cross-site requests outright (browsers set both;
+ * scripts like curl send neither and are covered by the rate limits instead).
+ */
+function crossSiteError(req: Request): string | null {
+  if (!req.headers.get("content-type")?.toLowerCase().startsWith("application/json")) return "JSON only";
+  if (req.headers.get("sec-fetch-site") === "cross-site") return "Cross-site request refused";
+  const origin = req.headers.get("origin");
+  if (!origin) return null;
+  const allowed = [new URL(req.url).origin, process.env.APP_URL && new URL(process.env.APP_URL).origin].filter(Boolean);
+  return allowed.includes(origin) ? null : "Cross-site request refused";
+}
+
 export async function POST(req: Request) {
+  const blocked = crossSiteError(req);
+  if (blocked) return fail(blocked === "JSON only" ? 415 : 403, blocked);
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return fail(400, "Invalid request");
   const { id, invoiceId, message } = parsed.data;
@@ -51,9 +89,13 @@ export async function POST(req: Request) {
     if (!invoiceId) return fail(400, "invoiceId is required to start a run");
     const invoice = await db.query.invoices.findFirst({ where: eq(s.invoices.id, invoiceId) });
     if (!invoice) return fail(404, "Invoice not found");
-    if (invoice.status === "processing") return fail(409, "This bill is already being checked");
+    if (!(await claimInvoice(invoiceId, sessionId))) return fail(409, "This bill is already being checked");
     const limited = await runLimitError(sessionId);
-    if (limited) return fail(429, limited);
+    if (limited) {
+      // Hand the claim back: the bill goes back to how it was.
+      await db.update(s.invoices).set({ status: invoice.status }).where(eq(s.invoices.id, invoiceId));
+      return fail(429, limited);
+    }
     await createRun(id, invoiceId, sessionId);
     runInvoiceId = invoiceId;
     uiMessages = [{ id: generateId(), role: "user", parts: [{ type: "text", text: runPrompt(invoiceId) }] }];
@@ -78,7 +120,9 @@ export async function POST(req: Request) {
   try {
     mcp = await connectInvoiceTools(new URL(req.url).origin);
   } catch (e) {
-    await finishRun(id, runInvoiceId, uiMessages, { kind: "error", message: `Tool server unavailable: ${(e as Error).message}` });
+    // Full detail goes to the server log only; the saved message is shown to every visitor of this bill.
+    console.error("tool server unavailable", e);
+    await finishRun(id, runInvoiceId, uiMessages, { kind: "error", message: "The checking tools didn't respond. Press Retry." });
     return fail(503, "Tool server unavailable, please retry");
   }
 
@@ -113,7 +157,8 @@ export async function POST(req: Request) {
       generateMessageId: createIdGenerator({ prefix: "msg", size: 16 }),
       onError: (e) => {
         console.error("agent error", e);
-        streamError ??= e instanceof Error ? e.message : String(e); // keep the first, real error
+        // The raw error (provider, model, hosts) stays in the server log above; visitors get a plain message.
+        streamError ??= "The AI service had a problem. Press Retry.";
         return "The agent hit an error. Your progress is saved; press Retry.";
       },
       onEnd: async ({ messages, isAborted }) => {

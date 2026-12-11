@@ -1,25 +1,8 @@
 import { Check, ClipboardList, FileText, Truck, X, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usd } from "@/lib/ui-text";
+import { lineResult, overpay, undelivered } from "@/lib/comparison";
 import type { MatchResult } from "./types";
-
-type Line = MatchResult["lines"][number];
-
-function lineResult(l: Line): string {
-  if (l.status === "ok") return "Matches";
-  if (l.status === "not_on_po") return "Not on our order";
-  if (l.status === "price_variance") return `${Math.abs(l.priceVariancePct!)}% ${l.priceVariancePct! > 0 ? "over" : "under"} price`;
-  if (l.poQty != null && l.invoiceQty > l.poQty) return `${l.invoiceQty - l.poQty} more than ordered`;
-  if (l.receivedQty != null && l.invoiceQty > l.receivedQty) return `${l.invoiceQty - l.receivedQty} more than arrived`;
-  return "Quantity differs";
-}
-
-/** What we'd pay on this line beyond what we agreed to and actually got. */
-function overpay(l: Line): number {
-  if (l.poQty == null || l.poPrice == null) return l.invoiceQty * l.invoicePrice;
-  const fairQty = Math.min(l.invoiceQty, l.poQty, l.receivedQty ?? l.invoiceQty);
-  return Math.max(0, l.invoiceQty * l.invoicePrice - fairQty * Math.min(l.invoicePrice, l.poPrice));
-}
 
 const signed = (n: number) => `${n > 0 ? "+" : "−"}${usd(Math.abs(n))}`;
 
@@ -59,9 +42,9 @@ export function ComparisonTable({
           </thead>
           <tbody>
             {result.lines.map((l, r) => {
-              const bad = l.status !== "ok";
+              const bad = l.status !== "ok" || undelivered(l);
               const priceOff = l.poPrice != null && l.status === "price_variance";
-              const qtyOff = l.poQty == null || l.invoiceQty > l.poQty || (l.receivedQty != null && l.invoiceQty > l.receivedQty);
+              const qtyOff = l.poQty == null || l.invoiceQty > l.poQty || undelivered(l) || l.invoiceQty > l.receivedQty!;
               const short = l.receivedQty != null && l.poQty != null && l.receivedQty < l.poQty;
               const lineExtra = overpay(l);
               return (
@@ -105,8 +88,10 @@ export function ComparisonTable({
       <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
         {extra > 0 ? (
           <p className="text-sm">Paying this bill as sent would cost <b className="text-red-700">{usd(extra)}</b> more than it should.</p>
-        ) : (
+        ) : result.discrepancies.length === 0 ? (
           <p className="text-sm text-emerald-700">Every line matches what we ordered and what arrived.</p>
+        ) : (
+          <p className="text-sm text-red-700">The items match, but this bill has other problems (see above).</p>
         )}
         <div className="flex flex-wrap gap-1.5 text-[11px]">
           <Rule>Price within ±{result.tolerances.pricePct}%</Rule>

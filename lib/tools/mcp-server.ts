@@ -4,7 +4,7 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { AGENT_CONFIG } from "../config";
 import { toolSchemas, type ToolName } from "./schemas";
 import { handlers } from "./handlers";
-import { runTool } from "./wrap";
+import { ToolError, runTool } from "./wrap";
 
 export function registerInvoiceTools(server: McpServer) {
   for (const name of Object.keys(toolSchemas) as ToolName[]) {
@@ -21,8 +21,12 @@ export function registerInvoiceTools(server: McpServer) {
           const output = def.output.parse(await runTool(() => handler(input), timeout));
           return { content: [{ type: "text" as const, text: JSON.stringify(output) }], structuredContent: output };
         } catch (e) {
-          // An error result goes back to the model, which can explain or try another path.
-          return { isError: true, content: [{ type: "text" as const, text: `${name} failed: ${(e as Error).message}` }] };
+          // An error result goes back to the model, which can explain or try another path. It is also
+          // saved in the run and shown to visitors, so only our own ToolError wording passes through;
+          // anything unexpected (database, validation) is logged in full and reported generically.
+          if (!(e instanceof ToolError)) console.error(`tool ${name} crashed`, e);
+          const text = e instanceof ToolError ? e.message : "an internal error occurred";
+          return { isError: true, content: [{ type: "text" as const, text: `${name} failed: ${text}` }] };
         }
       },
     );
