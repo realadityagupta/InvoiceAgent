@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { getInbox } from "@/lib/queries";
+import { requireUser } from "@/lib/auth/user";
 import { InboxBoard } from "@/components/inbox/inbox-board";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { PasteInvoiceDialog, ResetDemoButton } from "./inbox-actions";
@@ -15,7 +16,8 @@ export default function InboxPage() {
 
 async function Inbox() {
   await connection();
-  const invoices = await getInbox();
+  const user = await requireUser("/invoices");
+  const invoices = await getInbox(user.id);
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -25,10 +27,21 @@ async function Inbox() {
         </div>
         <div className="flex gap-2">
           <PasteInvoiceDialog />
-          <ResetDemoButton />
+          <ResetDemoButton empty={invoices.length === 0} />
         </div>
       </div>
-      <InboxBoard initial={invoices} />
+      {invoices.length === 0 ? (
+        <div className="rounded-2xl border border-dashed bg-white p-10 text-center">
+          <p className="text-lg font-semibold">Your account has no bills yet</p>
+          <p className="mx-auto mt-1 max-w-md text-sm text-slate-600">
+            Load the sample data to get 10 suppliers, their orders and deliveries, and 15 bills with
+            different problems to try. It goes into your account only.
+          </p>
+          <div className="mt-4 flex justify-center"><ResetDemoButton empty /></div>
+        </div>
+      ) : (
+        <InboxBoard initial={invoices} />
+      )}
     </div>
   );
 }

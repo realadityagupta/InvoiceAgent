@@ -14,7 +14,7 @@ async function main() {
   for (const p of msgs.at(-1)!.parts) {
     if (p.state === "approval-requested") { p.state = "approval-responded"; p.approval = { ...(p.approval as object), approved: true }; }
   }
-  const { client, tools } = await connectInvoiceTools("http://localhost:3000");
+  const { client, tools } = await connectInvoiceTools("http://localhost:3000", run.userId);
   try {
     const agent = createInvoiceAgent(tools);
     const validated = await validateUIMessages({ messages: msgs as never, tools });

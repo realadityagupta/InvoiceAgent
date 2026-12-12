@@ -4,7 +4,7 @@ import {
   convertToModelMessages, createIdGenerator, createUIMessageStreamResponse, toUIMessageStream, validateUIMessages, generateId, type UIMessage,
 } from "ai";
 import { db, schema as s } from "@/lib/db";
-import { getSessionId } from "@/lib/session";
+import { getUser } from "@/lib/auth/user";
 import { connectInvoiceTools } from "@/lib/agent/mcp-client";
 import { createInvoiceAgent } from "@/lib/agent/agent";
 import { runPrompt } from "@/lib/agent/prompt";
@@ -24,13 +24,13 @@ const Body = z.object({
 
 const fail = (status: number, error: string) => Response.json({ error }, { status });
 
-/** Limits on starting a check: per visitor, per network address, and for the whole site per day. */
-async function runLimitError(sessionId: string): Promise<string | null> {
+/** Limits on starting a check: per account, per network address, and for the whole site per day. */
+async function runLimitError(userId: string): Promise<string | null> {
   const since = new Date(Date.now() - DAY);
   const [spent] = await db.select({ usd: sum(s.agentRuns.costUsd) }).from(s.agentRuns).where(gte(s.agentRuns.createdAt, since));
   if (Number(spent?.usd ?? 0) >= L.dailyUsdCap) return "The demo has used today's budget. Please come back tomorrow.";
   return takeToken("run", [
-    { key: `s:${sessionId}`, max: L.runsPerSession, windowMs: DAY, message: `You've used your ${L.runsPerSession} checks for today. Please come back tomorrow.` },
+    { key: `u:${userId}`, max: L.runsPerSession, windowMs: DAY, message: `You've used your ${L.runsPerSession} checks for today. Please come back tomorrow.` },
     { key: `ip:${await clientIp()}`, max: L.runsPerIpPerDay, windowMs: DAY, message: "Too many checks from your network today. Please come back tomorrow." },
     { key: "global", max: L.runsPerDay, windowMs: DAY, message: "The demo has reached today's limit of checks. Please come back tomorrow." },
   ]);
@@ -38,10 +38,10 @@ async function runLimitError(sessionId: string): Promise<string | null> {
 
 /**
  * Marks the bill as being checked in one atomic step, so two starts at once can't both win.
- * If it's busy with this visitor's own check (typically one they just pressed Stop on), waits
+ * If it's busy with this account's own check (typically one they just pressed Stop on), waits
  * up to ~3s for that check's cleanup to finish instead of refusing straight away.
  */
-async function claimInvoice(invoiceId: number, sessionId: string): Promise<boolean> {
+async function claimInvoice(invoiceId: number, userId: string): Promise<boolean> {
   for (let attempt = 0; attempt < 10; attempt++) {
     const claimed = await db
       .update(s.invoices)
@@ -50,7 +50,7 @@ async function claimInvoice(invoiceId: number, sessionId: string): Promise<boole
       .returning({ id: s.invoices.id });
     if (claimed.length) return true;
     const own = await db.query.agentRuns.findFirst({
-      where: and(eq(s.agentRuns.invoiceId, invoiceId), eq(s.agentRuns.status, "running"), eq(s.agentRuns.sessionId, sessionId)),
+      where: and(eq(s.agentRuns.invoiceId, invoiceId), eq(s.agentRuns.status, "running"), eq(s.agentRuns.userId, userId)),
     });
     if (!own) return false; // someone else is checking it
     await new Promise((r) => setTimeout(r, 300));
@@ -78,7 +78,8 @@ export async function POST(req: Request) {
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return fail(400, "Invalid request");
   const { id, invoiceId, message } = parsed.data;
-  const sessionId = await getSessionId();
+  const user = await getUser();
+  if (!user) return fail(401, "Please sign in to check bills");
 
   const run = await getRun(id);
   let uiMessages: UIMessage[];
@@ -87,22 +88,22 @@ export async function POST(req: Request) {
   if (!run) {
     // New run. The prompt is built on the server: the client only chooses which invoice.
     if (!invoiceId) return fail(400, "invoiceId is required to start a run");
-    const invoice = await db.query.invoices.findFirst({ where: eq(s.invoices.id, invoiceId) });
+    const invoice = await db.query.invoices.findFirst({ where: and(eq(s.invoices.id, invoiceId), eq(s.invoices.userId, user.id)) });
     if (!invoice) return fail(404, "Invoice not found");
-    if (!(await claimInvoice(invoiceId, sessionId))) return fail(409, "This bill is already being checked");
-    const limited = await runLimitError(sessionId);
+    if (!(await claimInvoice(invoiceId, user.id))) return fail(409, "This bill is already being checked");
+    const limited = await runLimitError(user.id);
     if (limited) {
       // Hand the claim back: the bill goes back to how it was.
       await db.update(s.invoices).set({ status: invoice.status }).where(eq(s.invoices.id, invoiceId));
       return fail(429, limited);
     }
-    await createRun(id, invoiceId, sessionId);
+    await createRun(id, invoiceId, user.id);
     runInvoiceId = invoiceId;
     uiMessages = [{ id: generateId(), role: "user", parts: [{ type: "text", text: runPrompt(invoiceId) }] }];
   } else {
     // Continuation after a human approval decision. Only the last assistant message may change;
     // everything before it comes from our database, not from the client.
-    if (run.sessionId !== sessionId) return fail(403, "This run belongs to another demo session");
+    if (run.userId !== user.id) return fail(403, "This run belongs to another account");
     if (run.status !== "awaiting_approval") return fail(409, `Run is ${run.status}, not awaiting approval`);
     const previous = run.messages as UIMessage[];
     const last = previous.at(-1);
@@ -118,7 +119,7 @@ export async function POST(req: Request) {
 
   let mcp: Awaited<ReturnType<typeof connectInvoiceTools>>;
   try {
-    mcp = await connectInvoiceTools(new URL(req.url).origin);
+    mcp = await connectInvoiceTools(new URL(req.url).origin, user.id);
   } catch (e) {
     // Full detail goes to the server log only; the saved message is shown to every visitor of this bill.
     console.error("tool server unavailable", e);

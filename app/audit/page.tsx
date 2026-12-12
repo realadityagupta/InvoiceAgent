@@ -12,6 +12,7 @@ import { Robot, TypingDots, type Mood } from "@/components/robot";
 import { CountUp } from "@/components/history/count-up";
 import { ResetDemoButton } from "@/app/invoices/inbox-actions";
 import { listAudit, listInvoices } from "@/lib/queries";
+import { requireUser } from "@/lib/auth/user";
 import { parseLabel } from "@/lib/stages";
 import { PROBLEM, usd } from "@/lib/ui-text";
 import { cn } from "@/lib/utils";
@@ -139,7 +140,8 @@ export default function HistoryPage() {
 
 async function History() {
   await connection();
-  const [rows, invoices] = await Promise.all([listAudit(), listInvoices()]);
+  const user = await requireUser("/audit");
+  const [rows, invoices] = await Promise.all([listAudit(user.id), listInvoices(user.id)]);
   const labels = new Map(invoices.map((i) => [i.id, i.label]));
   const groups = groupRows(rows);
   const verdicts = new Map<CheckRows, Verdict>();

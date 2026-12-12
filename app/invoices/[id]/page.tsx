@@ -2,13 +2,13 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageSkeleton } from "@/components/page-skeleton";
-import { cookies } from "next/headers";
 import type { UIMessage } from "ai";
 import { StatusBadge } from "@/components/status-badge";
 import { RunView } from "@/components/run/run-view";
 import type { RunInfo } from "@/components/run/types";
 import { getInvoice, getLatestRun, reapStaleRuns } from "@/lib/queries";
 import { parseLabel } from "@/lib/stages";
+import { requireUser } from "@/lib/auth/user";
 import { ArrowLeft, FlaskConical } from "lucide-react";
 import type { Decision } from "@/lib/agent/decision";
 
@@ -24,17 +24,18 @@ async function InvoiceRun({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   // Anything but a plain positive number (e.g. /invoices/abc) is simply not a bill.
   if (!/^\d{1,9}$/.test(id) || Number(id) < 1) notFound();
+  const user = await requireUser(`/invoices/${id}`);
   await reapStaleRuns();
-  const invoice = await getInvoice(Number(id));
+  // Another account's bill is "not found", so ids reveal nothing about other workspaces.
+  const invoice = await getInvoice(Number(id), user.id);
   if (!invoice) notFound();
   const run = await getLatestRun(invoice.id);
-  const sessionId = (await cookies()).get("demo_session")?.value;
 
   const initialRun = run && {
     id: run.id,
     messages: run.messages as UIMessage[],
     info: { status: run.status, decision: run.decision as Decision | null, error: run.error, traceId: run.traceId } satisfies RunInfo,
-    canAct: run.sessionId === sessionId,
+    canAct: run.userId === user.id,
   };
 
   const total = invoice.totalCents != null ? `$${(invoice.totalCents / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}` : null;
