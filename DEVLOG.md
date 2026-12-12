@@ -72,3 +72,14 @@ User feedback: "nothing is understandable". The first UI showed developer terms 
 
 ### AI fix
 - **A run in progress elsewhere showed as "not checked yet".** The page shows the latest run; one started in another tab (or before a reload) had no messages yet, so it fell through to the idle state. Added a "being checked right now" state with Refresh, and keyed `RunView` on the latest run id so Refresh actually loads the newer run.
+
+## Accounts: sign-in with Neon Auth, per-user data (12 Dec 2026)
+- `@neondatabase/auth` (managed Better Auth): email + password, users stored in our own Neon DB (`neon_auth` schema). `lib/auth/server.ts`, `/api/auth/[...path]`, `proxy.ts` protects `/invoices` and `/audit`; the API routes return 401 themselves.
+- Every top-level table has `user_id`. Uniques are now per user (vendor name, PO number, GRN number). Pages, `/api/runs`, server actions and all 9 tools filter by it; another account's bill id is simply "not found".
+- Tools get the user through MCP: `/api/runs` sends `x-invoice-user` with the `MCP_SECRET` bearer, and `/api/mcp` puts it in an `AsyncLocalStorage` (`lib/tools/context.ts`). Model-supplied `vendorId`s are checked against the account too.
+- Replaces the anonymous `demo_session` cookie. Rate limits are keyed per account. "Reset demo" / "Load sample data" only clear and reseed the caller's own rows (`clearUserData`, one transaction via `db.batch`).
+- Migration 0002 truncates the old shared demo rows (they have no owner); 0003 drops `agent_runs.session_id`.
+
+### AI fixes
+- **`drizzle-kit generate` needs a TTY** when a column disappears and another appears (it asks "renamed?"). Generated in two steps instead: add `user_id` while keeping `session_id`, then drop it.
+- Neon Auth docs show `middleware.ts`; Next 16 renamed it to `proxy.ts`. The docs also suggest `dynamic = 'force-dynamic'`, which doesn't apply with `cacheComponents`: session reads stay inside Suspense instead.

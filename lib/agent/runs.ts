@@ -7,10 +7,10 @@ import type { ToolOutput } from "../tools/schemas";
 
 export const getRun = (id: string) => db.query.agentRuns.findFirst({ where: eq(s.agentRuns.id, id) });
 
-export async function createRun(id: string, invoiceId: number, sessionId: string) {
-  await db.insert(s.agentRuns).values({ id, invoiceId, sessionId, status: "running" });
+export async function createRun(id: string, invoiceId: number, userId: string) {
+  await db.insert(s.agentRuns).values({ id, invoiceId, userId, status: "running" });
   await db.update(s.invoices).set({ status: "processing" }).where(eq(s.invoices.id, invoiceId));
-  await db.insert(s.auditLog).values({ runId: id, invoiceId, actor: "human", action: "run_started" });
+  await db.insert(s.auditLog).values({ userId, runId: id, invoiceId, actor: "human", action: "run_started" });
 }
 
 export async function logStep(runId: string, step: { stepNumber: number; toolName: string; input: unknown; output: unknown; latencyMs: number }) {
@@ -57,6 +57,8 @@ export async function finishRun(runId: string, invoiceId: number, messages: UIMe
   const denied = parts.find((p) => p.type === "tool-approve_payment" && p.approval?.approved === false);
 
   const invoice = await db.query.invoices.findFirst({ where: eq(s.invoices.id, invoiceId) });
+  if (!invoice) throw new Error(`finishRun: invoice ${invoiceId} not found`);
+  const userId = invoice.userId;
   let status: string;
   let decision: Decision | null = null;
   let invoiceStatus: string | null = null;
@@ -98,7 +100,7 @@ export async function finishRun(runId: string, invoiceId: number, messages: UIMe
     await db.insert(s.approvals).values({
       invoiceId, runId, amountCents: invoice?.totalCents ?? 0, decision: "rejected", reason: denied.approval?.reason ?? null,
     });
-    await db.insert(s.auditLog).values({ runId, invoiceId, actor: "human", action: "payment_rejected", details: { reason: denied.approval?.reason } });
+    await db.insert(s.auditLog).values({ userId, runId, invoiceId, actor: "human", action: "payment_rejected", details: { reason: denied.approval?.reason } });
     invoiceStatus = "held";
   }
 
@@ -113,5 +115,5 @@ export async function finishRun(runId: string, invoiceId: number, messages: UIMe
   if (invoiceStatus && invoice?.status !== "approved") {
     await db.update(s.invoices).set({ status: invoiceStatus }).where(eq(s.invoices.id, invoiceId));
   }
-  await db.insert(s.auditLog).values({ runId, invoiceId, actor: "system", action: `run_${status}`, details: decision ? { decision: decision.status } : null });
+  await db.insert(s.auditLog).values({ userId, runId, invoiceId, actor: "system", action: `run_${status}`, details: decision ? { decision: decision.status } : null });
 }

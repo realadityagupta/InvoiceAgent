@@ -2,6 +2,8 @@
   "name": "invoice-agent",
   "version": "0.1.0",
   "private": true,
+  "author": "Aditya Gupta",
+  "license": "UNLICENSED",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -24,6 +26,7 @@
     "@langfuse/otel": "^6.2.0",
     "@langfuse/vercel-ai-sdk": "^6.2.0",
     "@modelcontextprotocol/server": "^2.5.0",
+    "@neondatabase/auth": "^0.7.0-beta",
     "@neondatabase/serverless": "^1.2.2",
     "ai": "^7.1.4",
     "class-variance-authority": "^0.7.1",

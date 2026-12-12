@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { ShieldCheck } from "lucide-react";
+import { Copyright, ShieldCheck } from "lucide-react";
 import { Logo, BRAND } from "@/components/logo";
+import { OWNER, FIRST_YEAR } from "@/lib/owner";
 
 export function SiteFooter() {
   return (
@@ -21,6 +22,7 @@ export function SiteFooter() {
             <li><Link href="/" className="hover:text-slate-900">How it works</Link></li>
             <li><Link href="/invoices" className="hover:text-slate-900">Bills to check</Link></li>
             <li><Link href="/audit" className="hover:text-slate-900">History of every action</Link></li>
+            <li><Link href="/legal" className="hover:text-slate-900">Copyright &amp; terms</Link></li>
           </ul>
         </div>
         <div>
@@ -32,8 +34,21 @@ export function SiteFooter() {
           </ul>
         </div>
       </div>
-      <div className="border-t">
-        <p className="mx-auto max-w-6xl px-4 py-4 text-xs text-slate-500">{BRAND} · A portfolio demo. Suppliers and amounts are fictional.</p>
+      <div className="border-t bg-slate-50/60">
+        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-5 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
+          <p className="flex items-center gap-1.5">
+            <Copyright className="size-3.5" />
+            <span>
+              {FIRST_YEAR} <span className="font-semibold text-slate-700">{OWNER}</span>. All rights reserved. {BRAND}, its code, design and
+              content are the original work of {OWNER}. Copying or reuse without written permission is prohibited.
+            </span>
+          </p>
+          <p className="shrink-0">
+            Designed &amp; built by <span className="font-semibold text-slate-700">{OWNER}</span> ·{" "}
+            <Link href="/legal" className="underline-offset-2 hover:text-slate-900 hover:underline">Terms</Link>
+          </p>
+        </div>
+        <p className="mx-auto max-w-6xl px-4 pb-5 text-[11px] text-slate-400">A portfolio demo. Suppliers and amounts are fictional.</p>
       </div>
     </footer>
   );

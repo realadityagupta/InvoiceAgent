@@ -6,6 +6,7 @@ import {
   PackageX, ScrollText, ShieldCheck, ShieldX, TriangleExclamationPoint, UserCheck, type LucideIcon,
 } from "lucide-react";
 import { listInvoices } from "@/lib/queries";
+import { getUser } from "@/lib/auth/user";
 import { STAGES, parseLabel } from "@/lib/stages";
 import { STAGE_ICON } from "@/components/stage-icons";
 import { StatusBadge } from "@/components/status-badge";
@@ -173,7 +174,9 @@ function CtaButton({ href }: { href: string }) {
 
 async function DemoCta() {
   await connection();
-  const demo = (await listInvoices()).find((i) => i.label.includes("(demo)"));
+  const user = await getUser();
+  if (!user) return <CtaButton href="/auth/sign-up" />;
+  const demo = (await listInvoices(user.id)).find((i) => i.label.includes("(demo)"));
   return <CtaButton href={demo ? `/invoices/${demo.id}` : "/invoices"} />;
 }
 
@@ -267,7 +270,8 @@ function Evidence() {
 
 async function Samples() {
   await connection();
-  const samples = (await listInvoices()).filter((i) => i.isSample);
+  const user = await getUser();
+  const samples = user ? (await listInvoices(user.id)).filter((i) => i.isSample) : [];
   // Each bill goes in the first category its hint matches.
   const catOf = (label: string) => CATEGORIES.find((c) => c.test(parseLabel(label).hint ?? ""))?.key;
   const groups = CATEGORIES.map((c) => ({ ...c, bills: samples.filter((b) => catOf(b.label) === c.key) })).filter((g) => g.bills.length);
@@ -278,7 +282,14 @@ async function Samples() {
     <section id="try">
       <SectionTitle kicker="Try it yourself" title="Pick a sample bill and watch BillBot check it" text="Each sample hides a different problem (or none). Start with the green ones to see the approval step." />
       {groups.length === 0 ? (
-        <p className="text-center text-sm text-slate-500">No sample bills loaded. Open <Link className="underline" href="/invoices">Bills</Link> and press Reset demo.</p>
+        user ? (
+          <p className="text-center text-sm text-slate-500">No sample bills in your account yet. Open <Link className="underline" href="/invoices">Bills</Link> and press Load sample data.</p>
+        ) : (
+          <p className="text-center text-sm text-slate-500">
+            <Link className="font-medium underline" href="/auth/sign-up">Create a free account</Link> or{" "}
+            <Link className="underline" href="/auth/sign-in">sign in</Link> to get your own copy of the sample bills.
+          </p>
+        )
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {groups.map(({ key, title, Icon, color, bills }) => (

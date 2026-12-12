@@ -28,14 +28,15 @@ export function PasteInvoiceDialog() {
   );
 }
 
-export function ResetDemoButton() {
+/** With no data yet it loads the samples; otherwise it starts this account's demo over. */
+export function ResetDemoButton({ empty = false }: { empty?: boolean }) {
   const [pending, start] = useTransition();
   return (
     <Button
-      variant="outline"
+      variant={empty ? "default" : "outline"}
       disabled={pending}
       onClick={() => {
-        if (!confirm("Start the demo over? Every bill goes back to \"Not checked yet\", pasted bills are removed and History is cleared.")) return;
+        if (!empty && !confirm("Start over? Every bill goes back to \"Not checked yet\", pasted bills are removed and your History is cleared.")) return;
         start(async () => {
           const res = await resetDemo();
           if (res?.error) alert(res.error);
@@ -43,7 +44,7 @@ export function ResetDemoButton() {
       }}
     >
       <RotateCcw className={pending ? "size-4 animate-spin [animation-direction:reverse]" : "size-4"} />
-      {pending ? "Resetting…" : "Reset demo"}
+      {pending ? (empty ? "Loading…" : "Resetting…") : empty ? "Load sample data" : "Reset demo"}
     </Button>
   );
 }
