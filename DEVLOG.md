@@ -83,3 +83,12 @@ User feedback: "nothing is understandable". The first UI showed developer terms 
 ### AI fixes
 - **`drizzle-kit generate` needs a TTY** when a column disappears and another appears (it asks "renamed?"). Generated in two steps instead: add `user_id` while keeping `session_id`, then drop it.
 - Neon Auth docs show `middleware.ts`; Next 16 renamed it to `proxy.ts`. The docs also suggest `dynamic = 'force-dynamic'`, which doesn't apply with `cacheComponents`: session reads stay inside Suspense instead.
+
+## Review fixes: overbilling, earlier bills, tracing (12 Dec 2026)
+An outside code review found three problems.
+
+### AI fixes
+- **Overbilling passed the match.** `threeWayMatch` checked each bill line against the whole order on its own, so two lines of 10 units against an order of 10 both passed. Quantities are now added up per item code before checking, with one message per item.
+- **Earlier bills weren't counted.** A second bill for the same order, with a new number and date, passed again. The match now adds what the account's other approved, paid or pending bills already charged for that order, and `approve_payment` re-runs it against approved and paid bills just before paying. Both cases have tests that fail on the old code.
+- **Langfuse tracing was promised but never set up.** The packages and keys were there, but nothing registered them. Added `instrumentation.ts` + `lib/telemetry.ts` (`LangfuseSpanProcessor` on a `NodeTracerProvider`, `registerTelemetry(new LangfuseVercelAiSdkIntegration())`), with a flush before each serverless request ends.
+- **Double approval race (found while re-checking).** Two answers sent at once could both resume a run. Resuming and approving are now conditional updates that only one request can win.

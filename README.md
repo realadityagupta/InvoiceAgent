@@ -30,8 +30,12 @@
 - [Architecture](#architecture)
 - [Uploads: PDFs and photos](#uploads-pdfs-and-photos)
 - [Safety by design](#safety-by-design)
+- [Observability](#observability-model-calls-tools-tokens-and-latency)
 - [Data model](#data-model)
 - [Tech stack](#tech-stack)
+- [Key technical decisions](#key-technical-decisions)
+- [Known limitations](#known-limitations)
+- [How I used AI tools](#how-i-used-ai-tools)
 - [Run it locally](#run-it-locally)
 - [Project structure](#project-structure)
 
@@ -133,7 +137,7 @@ flowchart LR
 The rules live in [`lib/config.ts`](lib/config.ts) and [`lib/tools/match.ts`](lib/tools/match.ts):
 
 - **Unit price** may differ from the order by at most **±2%**.
-- **Quantity** billed may not be more than what was **ordered**, or more than what was **delivered** (no tolerance). Items that aren't on the order at all are flagged.
+- **Quantity** billed may not be more than what was **ordered**, or more than what was **delivered** (no tolerance). Quantities are added up per item, across all lines of the bill and across earlier approved, paid or pending bills for the same order, so splitting a line or billing twice doesn't get past the check. Items that aren't on the order at all are flagged.
 - **Subtotal, tax and total** must add up, with at most **1 cent** of rounding slack.
 - Item codes match regardless of case and spacing (`st-beam-6 ` = `ST-BEAM-6`).
 - Supplier names are compared without suffixes like *Ltd*, *Pvt*, *Inc* or *Co*.
@@ -192,7 +196,7 @@ flowchart LR
 
 - **The agent never touches the database directly.** It calls tools over the [Model Context Protocol](https://modelcontextprotocol.io). The tool server checks a shared secret and runs every query for the signed-in account only.
 - **The provider is swappable.** Groq's free tier is the default, Google Gemini is an automatic fallback, and Anthropic Claude is optional. Set `MODEL_PROVIDER` to choose.
-- **Every model call is traced** in Langfuse, so slow or wrong steps can be inspected.
+- **Every model call is traced** in Langfuse, and every tool run, its latency and the tokens used are saved in the database. See [Observability](#observability-model-calls-tools-tokens-and-latency).
 
 ## Uploads: PDFs and photos
 
@@ -223,6 +227,19 @@ The same reader fills the **New order** and **Record delivery** forms from a doc
 | **No paper trail** | An append-only History records every action by you, the agent or the system. |
 | **Web attacks** | Strict security headers (CSP, `frame-ancestors 'none'`, HSTS, nosniff), safe redirects after sign-in, and an Origin check on the run API. |
 
+## Observability: model calls, tools, tokens and latency
+
+Each run is recorded in two places:
+
+| What | Where | Code |
+| --- | --- | --- |
+| **Every model call**: prompt, response, model, tokens and latency, nested under its run | [Langfuse](https://langfuse.com) traces, through the AI SDK's telemetry integration | [`instrumentation.ts`](instrumentation.ts), [`lib/telemetry.ts`](lib/telemetry.ts) |
+| **Every tool run**: tool name, input, output and latency in ms | `agent_steps` table | `logStep` in [`lib/agent/runs.ts`](lib/agent/runs.ts) |
+| **Tokens and cost per run**: input and output tokens, USD | `agent_runs` table, which also feeds the daily USD cap | `addUsage` in [`lib/agent/runs.ts`](lib/agent/runs.ts) |
+| **Every decision and action** by you, the agent or the system | `audit_log` table, shown on the History page | [`app/audit/page.tsx`](app/audit/page.tsx) |
+
+Tracing starts when the server boots, if `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are set, and it switches itself off otherwise. On Vercel, spans are sent as soon as they finish and flushed before each request ends, so a frozen serverless function doesn't drop them.
+
 ## Data model
 
 ```mermaid
@@ -252,7 +269,57 @@ Every table carries a `user_id`, so each account only ever sees its own data. `a
 | Models | **Groq** (default, free tier) · Google Gemini (fallback) · Anthropic Claude (optional) |
 | Files | `unpdf` (PDF text and images), `sharp` (image normalisation) |
 | Data | **Neon Postgres** + **Drizzle ORM**, **Neon Auth** for sign-in |
-| Quality | **Vitest** (150+ tests), ESLint, **Langfuse** tracing |
+| Quality | **Vitest** (155 tests), ESLint, **Langfuse** tracing (OpenTelemetry) |
+
+## Key technical decisions
+
+| Decision | Alternatives considered | Why this one, and the trade-off |
+| --- | --- | --- |
+| **The maths is plain TypeScript, not the model.** The agent calls `three_way_match` and must use its discrepancies as they are. | Let the LLM compare the documents itself. | Money decisions need to be exact, repeatable and unit-tested (2.00% passes, 2.01% fails). The trade-off is that every rule has to be coded by hand, so a check nobody thought of doesn't exist until someone writes it. |
+| **Tools are served over MCP** (`/api/mcp`), not passed in as local functions. | AI SDK tools that query the database directly. | The agent can only do what a tool allows, and the tool server checks a shared secret and scopes every query to the signed-in account. The trade-off is an extra HTTP hop per tool call and one more secret to manage. |
+| **A human approves every payment**, using the AI SDK's tool approval with a server-signed request. | Auto-approve clean bills, or a separate "approve" API endpoint. | The model can't pay on its own, and the browser can only answer yes or no to the exact request the server signed. The server also re-checks the rules before paying. The trade-off is that nothing is ever paid hands-free. |
+| **The final answer is a tool** (`submit_decision`), checked by a server-side guardrail. | Structured output on the agent. | Gemini applied the output schema to every step and stopped calling tools after the first one (see [DEVLOG](DEVLOG.md)). A final tool works on every provider, and the guardrail overrides any decision the recorded facts don't support. The cost is extra code to force the final call when a model skips it. |
+| **Free-tier models**: Groq by default, Gemini as an automatic fallback, Claude one env var away. | Claude or GPT on paid APIs only. | The project has no API budget. The trade-off is lower rate limits and random latency spikes, handled with a 45 s step timeout, one retry and the fallback provider. |
+| **Money is stored as integer cents.** | Floats or decimal strings. | No rounding drift in the totals, and comparisons are exact. Converting to and from dollars has to happen at the edges. |
+| **Neon Postgres + Drizzle, with Neon Auth.** | SQLite, Supabase, or anonymous demo sessions. | Serverless Postgres works well on Vercel, Drizzle gives typed queries and migrations, and real accounts keep every visitor's data apart. The cost is a hosted dependency for both the data and sign-in. |
+| **PDF text is read locally; only scans and photos go to a vision model. Files are never stored.** | Always use a vision model, or keep the original files. | Most PDFs cost nothing and carry no AI risk, and not storing uploads means there's no file store to secure. The trade-off is that you can't download the original file later, only its text. |
+
+## Known limitations
+
+- **No real money moves.** Payments are records, and the message to the supplier is a draft that's never sent.
+- **Fixed rules:** USD only, one flat 10% tax rate, one order per bill, and exact quantities. Bill lines are matched to the order by item code, so a bill without item codes can't be matched line by line.
+- **Bills waiting for approval count as billed.** This stops two bills for the same goods from both reaching approval, but a forgotten pending bill blocks later bills for that order until you approve or reject it.
+- **Two different bills for the same order, approved within the same instant, could both pass.** Each payment is protected against double approval, but the "already billed" check across bills isn't locked. Fixing it needs a database lock per order.
+- **Free-tier models are slow at times and have daily limits.** A check can take from a few seconds to over a minute, and heavy use hits the rate limits.
+- **Third parties see bill contents.** Langfuse stores model inputs and outputs when tracing is on, and Google's free tier may use prompts to improve its models. All demo data is fictional, but real bills would need paid tiers and a data agreement.
+- **A run doesn't link to its trace yet.** `agent_runs.trace_id` exists but isn't filled in, so you find a run's trace in Langfuse by its time.
+- **A dependency advisory is still open.** `npm audit` reports advisories in `better-auth` and `zod`, which come in through `@neondatabase/auth`. They're waiting on an upstream release.
+
+## How I used AI tools
+
+I built BillBot with an AI coding assistant (**Claude Code**). I used it to scaffold the project, write the tools, the agent loop and the UI, write tests, and review its own changes. I set the plan and the rules (exact maths in code, a human approves every payment, every query scoped to its account), and I reviewed, ran and tested each step. Every place the AI's code was wrong is logged in [DEVLOG.md](DEVLOG.md). Some examples:
+
+- **The tool server was public.** The first `/api/mcp` route let anyone call `approve_payment` and skip the human approval. I caught it in review and added a shared-secret bearer check.
+- **Structured output stopped the agent after one step.** The AI used `Output.object(...)` on the agent, and Gemini then answered every step in JSON instead of calling the next tool. I replaced it with a final `submit_decision` tool and a stop condition.
+- **Outdated APIs from memory.** The AI wrote `experimental_telemetry` and `generateObject`. AI SDK 7 uses `telemetry` and `generateText({ output })`, which I checked against the installed docs. It also used Next.js's `force-dynamic` setting, which breaks every page when `cacheComponents` is on.
+- **Approvals would never have matched.** Without server-generated message ids, the browser and the server gave the pending message different ids, and every approval would have been rejected. The smoke test hid this because it read the message from the database, so I changed it to rebuild the message from the stream the way the browser does.
+
+**One fix in detail: a bill could charge for the same items twice.** The AI-written match checked each bill line on its own:
+
+```ts
+// Before: each line is compared with the whole order on its own
+if (l.qty > po.qty + cfg.qtyTolerance) { /* flag */ }
+```
+
+With 10 units ordered and 10 delivered, a bill with two lines of 10 units each (20 billed) passed, because each line was within 10. A second bill for the same order, with a new number and date, also passed. A code review caught both. The fix adds up quantities per item across the bill's lines and across the account's other approved, paid or pending bills for that order:
+
+```ts
+// After: totals per item, including what earlier bills already charged
+const billed = billedNowByKey[key] + (billedBeforeByKey[key] ?? 0);
+if (billed > po.qty + cfg.qtyTolerance) { /* flag once per item */ }
+```
+
+`approve_payment` runs the match again just before paying, in case another bill for that order was approved in the meantime. Tests for both cases were added to [`lib/tools/match.test.ts`](lib/tools/match.test.ts), and they fail on the old code. The same review found that the README promised Langfuse tracing that was never set up. It's set up now (see [Observability](#observability-model-calls-tools-tokens-and-latency)).
 
 ## Run it locally
 
@@ -281,6 +348,7 @@ Every variable is listed and explained in [`.env.example`](.env.example). The re
 | `NEON_AUTH_BASE_URL`, `NEON_AUTH_COOKIE_SECRET` | Sign-in |
 | `MCP_SECRET` | Shared secret between the agent and its tool server |
 | `APP_URL` | Public URL of the app. **Required in production**, also used for link previews. |
+| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` | Optional. Turns on tracing of model calls in Langfuse. |
 
 `.env.local` is git-ignored. Never commit real keys.
 
