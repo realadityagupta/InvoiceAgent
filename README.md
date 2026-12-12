@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/mascot.svg" alt="BillBot, a round white robot head with a dark visor and two white eyes" width="120">
+
 # BillBot
 
 **An AI agent that checks every supplier bill against what you ordered and what actually arrived, before any money leaves.**
@@ -14,6 +16,7 @@
 
 ## Contents
 
+- [Meet BillBot](#meet-billbot)
 - [The problem](#the-problem)
 - [What BillBot does](#what-billbot-does)
 - [How a check works](#how-a-check-works)
@@ -28,6 +31,16 @@
 - [Project structure](#project-structure)
 
 ---
+
+## Meet BillBot
+
+BillBot is the robot that lives in the app. Its eyes follow your pointer, and its face shows where your bill stands, so you can tell what's happening at a glance:
+
+<p align="center">
+  <img src="docs/moods.svg" alt="BillBot's six moods: Ready (waiting for a bill), Thinking (checking the bill), Happy (approved or paid), Waiting (all matches, needs your OK), Worried (found a problem) and Sleepy (check stopped)" width="100%">
+</p>
+
+The glowing rim around its visor changes colour with each mood: purple while it works, green when a bill matches, amber when it needs you, red when something is wrong.
 
 ## The problem
 
@@ -296,7 +309,7 @@ lib/
   orders/        Order validation, queries, fill-from-file
   upload/        File type sniffing and text extraction
   db/            Drizzle schema and seed data
-docs/demo.svg    The animation at the top of this page
+docs/            The README animation, the mascot and its moods (SVG)
 drizzle/         SQL migrations
 ```
 

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="220" viewBox="0 -10 200 230" role="img" aria-labelledby="mt">
+  <title id="mt">BillBot, the robot that checks your supplier bills</title>
+  <style>
+    .float { animation: float 4s ease-in-out infinite; }
+    .look { animation: look 9s ease-in-out infinite; }
+    .blink { transform-box: fill-box; transform-origin: center; animation: blink 5s infinite; }
+    .glow { animation: glow 3s ease-in-out infinite; }
+    .shadow { transform-box: fill-box; transform-origin: center; animation: shadow 4s ease-in-out infinite; }
+    @keyframes float { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-8px) } }
+    @keyframes shadow { 0%, 100% { transform: scaleX(1); opacity: .18 } 50% { transform: scaleX(.85); opacity: .1 } }
+    @keyframes look { 0%, 8% { transform: translate(0, 0) } 18%, 30% { transform: translate(-15px, -4px) } 42%, 54% { transform: translate(14px, 6px) }
+                       66%, 76% { transform: translate(16px, -8px) } 88%, 100% { transform: translate(0, 0) } }
+    @keyframes blink { 0%, 44%, 50%, 100% { transform: scaleY(1) } 47% { transform: scaleY(.1) } }
+    @keyframes glow { 0%, 100% { opacity: .45 } 50% { opacity: .85 } }
+    @media (prefers-reduced-motion: reduce) { .float, .look, .blink, .glow, .shadow { animation: none; } }
+  </style>
+  <ellipse class="shadow" cx="100" cy="208" rx="58" ry="8" fill="#0f172a" opacity=".18"/>
+  <g class="float"><defs>
+      <radialGradient id="shell-m" cx="38%" cy="30%" r="75%"><stop offset="0%" stop-color="#ffffff"/><stop offset="60%" stop-color="#f1f3f7"/><stop offset="100%" stop-color="#dbdbe5"/></radialGradient>
+      <linearGradient id="rim-m" x1="0" y1="0" x2="1" y2="0.3"><stop offset="0%" stop-color="#958ce8"/><stop offset="100%" stop-color="#acd1fd"/></linearGradient>
+      <radialGradient id="visor-m" cx="45%" cy="35%" r="80%"><stop offset="0%" stop-color="#2c2d3a"/><stop offset="100%" stop-color="#21222d"/></radialGradient>
+      <filter id="glow-m" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="4"/></filter>
+    </defs>
+    <circle cx="100" cy="100" r="92" fill="url(#shell-m)"/>
+    <ellipse cx="72" cy="40" rx="30" ry="14" fill="#fff" opacity="0.8" transform="rotate(-20 72 40)"/>
+    <rect class="glow" x="24" y="56" width="152" height="98" rx="46" fill="none" stroke="url(#rim-m)" stroke-width="10" filter="url(#glow-m)" opacity="0.7"/>
+    <rect x="24" y="56" width="152" height="98" rx="46" fill="url(#visor-m)" stroke="url(#rim-m)" stroke-width="6"/>
+    <path d="M44 72 Q70 62 104 64" stroke="#fff" stroke-opacity="0.12" stroke-width="5" stroke-linecap="round" fill="none"/>
+    <g class="look"><g transform="translate(74 104)"><g class="blink"><ellipse rx="13" ry="20" fill="#fff"/></g></g><g transform="translate(126 104)"><g class="blink"><ellipse rx="13" ry="20" fill="#fff"/></g></g></g></g>
+</svg>
