@@ -47,10 +47,12 @@ export function SiteNav({ account }: { account?: ReactNode }) {
     {/* Fixed height, so the page below never moves when the bar changes size (moving it would
         change scrollY and could flip the bar back). The bar itself animates inside this space. */}
     <header className="pointer-events-none sticky top-0 z-40 h-[5.25rem] px-3">
-      <div className={cn("pointer-events-auto transition-transform duration-300 ease-out", scrolled ? "translate-y-2" : "translate-y-4")}>
+      {/* Only the bar itself takes clicks: the empty strip around the compact pill lets them through
+          to the page content scrolled underneath. */}
+      <div className={cn("transition-transform duration-300 ease-out", scrolled ? "translate-y-2" : "translate-y-4")}>
       <nav
         className={cn(
-          "mx-auto grid grid-cols-[1fr_auto_1fr] items-center gap-3 border transition-all duration-300 ease-out",
+          "pointer-events-auto mx-auto grid grid-cols-[1fr_auto_1fr] items-center gap-3 border transition-all duration-300 ease-out",
           scrolled
             ? "max-w-4xl rounded-full border-slate-200/80 bg-white/75 px-2 py-1.5 shadow-[0_8px_30px_rgb(15_23_42/0.10)] backdrop-blur-xl"
             : "max-w-6xl rounded-2xl border-transparent bg-transparent px-3 py-3",

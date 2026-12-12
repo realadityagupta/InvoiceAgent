@@ -27,7 +27,8 @@ async function Inbox() {
         </div>
         <div className="flex gap-2">
           <PasteInvoiceDialog />
-          <ResetDemoButton empty={invoices.length === 0} />
+          {/* With no bills, the empty-state card below carries the "Load sample data" button. */}
+          {invoices.length > 0 && <ResetDemoButton />}
         </div>
       </div>
       {invoices.length === 0 ? (

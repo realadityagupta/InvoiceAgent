@@ -4,5 +4,10 @@ import { createNeonAuth } from "@neondatabase/auth/next/server";
 
 export const auth = createNeonAuth({
   baseUrl: process.env.NEON_AUTH_BASE_URL!,
-  cookies: { secret: process.env.NEON_AUTH_COOKIE_SECRET! },
+  cookies: {
+    secret: process.env.NEON_AUTH_COOKIE_SECRET!,
+    // How long the signed session copy in the cookie is trusted before re-checking with Neon.
+    // Default is 300s; 60s means a revoked session or deleted user loses access within a minute.
+    sessionDataTtl: 60,
+  },
 });
