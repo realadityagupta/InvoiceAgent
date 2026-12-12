@@ -35,7 +35,8 @@ export function checklistItems(parts: ToolPart[]): CheckItem[] {
     const key = p.toolCallId;
     const err = toolError(p);
     const o = (p.output ?? {}) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-    if (err) { items.push({ key, icon: "bad", text: `Couldn't complete a check: ${err.replace(/^\w+ failed: /, "")}`, chip: "A check failed" }); return; }
+    // The raw tool error is for developers (see the step-by-step timeline); people get a plain sentence.
+    if (err) { items.push({ key, icon: "warn", text: "This step didn't go through, so it isn't counted as checked.", chip: "Didn't go through" }); return; }
     if (p.state === "approval-requested") { items.push({ key, icon: "wait", text: "Waiting for your approval", chip: "Waiting for your OK" }); return; }
     if (p.state === "output-denied") { items.push({ key, icon: "info", text: "You rejected the payment", chip: "You said no" }); return; }
     if (p.state !== "output-available") { items.push({ key, icon: "busy", text: RUNNING_TEXT[name] ?? "Working…" }); return; }

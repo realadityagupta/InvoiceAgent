@@ -2,8 +2,8 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
 import {
-  ArrowRight, Ban, ChevronDown, CircleCheck, CircleX, ClipboardPaste, FileText, Flag, Hand, Lock, MessageSquareText,
-  Pause, Play, RotateCcw, ShieldX, TriangleExclamationPoint, type LucideIcon,
+  ArrowRight, Ban, Banknote, ChevronDown, CircleCheck, ClipboardList, PackageCheck, CircleX, ClipboardPaste, FileUp, FileText, Flag, Hand, Lock, MessageSquareText,
+  Pause, Play, RotateCcw, ShieldX, Sparkles, TriangleExclamationPoint, type LucideIcon,
 } from "lucide-react";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { LocalTime } from "@/components/history/local-time";
@@ -35,6 +35,27 @@ const EVENT: Record<string, { Icon: LucideIcon; dot: string; text: (d: Details) 
   run_failed: { Icon: CircleX, dot: "bg-slate-400", text: () => "The check didn't finish" },
   run_step_limit: { Icon: CircleX, dot: "bg-slate-400", text: () => "The check ran out of steps" },
   invoice_pasted: { Icon: ClipboardPaste, dot: "bg-blue-500", text: () => "A new bill was pasted in" },
+  invoice_uploaded: {
+    Icon: FileUp,
+    dot: "bg-blue-500",
+    text: (d) => (d?.source === "pdf-text" ? "A PDF bill was uploaded" : d?.source === "pdf-scan" ? "A scanned PDF bill was uploaded and read" : "A photo of a bill was uploaded and read"),
+  },
+  po_created: {
+    Icon: ClipboardList,
+    dot: "bg-indigo-500",
+    text: (d) => `Order ${d?.poNumber ?? ""} was created${d?.vendor ? ` for ${d.vendor}` : ""}${typeof d?.totalCents === "number" ? ` (${usd(d.totalCents / 100)})` : ""}`,
+  },
+  payment_recorded: {
+    Icon: Banknote,
+    dot: "bg-emerald-600",
+    text: (d) => `Payment recorded${typeof d?.amountCents === "number" ? `: ${usd(d.amountCents / 100)}` : ""}${d?.method ? ` by ${String(d.method).toLowerCase()}` : ""}${d?.paidOn ? ` on ${d.paidOn}` : ""}`,
+  },
+  goods_received: {
+    Icon: PackageCheck,
+    dot: "bg-emerald-500",
+    text: (d) => `Delivery ${d?.grnNumber ?? ""} recorded for order ${d?.poNumber ?? ""}${typeof d?.units === "number" ? `: ${d.units} units arrived` : ""}`,
+  },
+  starter_added: { Icon: Sparkles, dot: "bg-blue-400", text: () => "Welcome! 3 demo bills were added for you to try" },
   demo_reset: { Icon: RotateCcw, dot: "bg-slate-400", text: () => "Demo reset: all bills are back to “Not checked yet”" },
 };
 const WHO: Record<string, string> = { agent: "BillBot", human: "You", system: "System" };

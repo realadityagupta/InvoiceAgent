@@ -1,4 +1,4 @@
-import { Ban, CircleCheck, CircleX, Clock, Hand, Loader, MessageSquareText, Pause, TriangleExclamationPoint, type LucideIcon } from "lucide-react";
+import { BadgeCheck, Ban, CircleCheck, CircleX, Clock, Hand, Loader, MessageSquareText, Pause, TriangleExclamationPoint, type LucideIcon } from "lucide-react";
 import type { Tone } from "@/lib/ui-text";
 
 /** One icon per status, so a status can be read without reading. */
@@ -8,6 +8,7 @@ export const STATUS_ICON: Record<string, LucideIcon> = {
   running: Loader,
   awaiting_approval: Hand,
   approved: CircleCheck,
+  paid: BadgeCheck,
   completed: CircleCheck,
   flagged: TriangleExclamationPoint,
   clarification_requested: MessageSquareText,

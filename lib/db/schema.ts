@@ -134,6 +134,23 @@ export const approvals = pgTable("approvals", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
+// One row per paid bill: what was paid, when and how. The money itself moves outside BillBot.
+export const payments = pgTable(
+  "payments",
+  {
+    id: serial("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    invoiceId: integer("invoice_id").notNull().references(() => invoices.id),
+    amountCents: integer("amount_cents").notNull(),
+    paidOn: text("paid_on").notNull(), // YYYY-MM-DD, the day the money left
+    method: text("method").notNull(), // bank_transfer | upi | card | cheque | cash | other
+    reference: text("reference").notNull().default(""),
+    note: text("note"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("payments_invoice_uq").on(t.invoiceId)],
+);
+
 export const clarifications = pgTable("clarifications", {
   id: serial("id").primaryKey(),
   invoiceId: integer("invoice_id").notNull().references(() => invoices.id),

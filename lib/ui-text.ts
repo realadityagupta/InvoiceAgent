@@ -7,7 +7,8 @@ export const STATUS: Record<string, { label: string; tone: Tone }> = {
   processing: { label: "Checking…", tone: "blue" },
   running: { label: "Checking…", tone: "blue" },
   awaiting_approval: { label: "Needs your approval", tone: "amber" },
-  approved: { label: "Approved for payment", tone: "green" },
+  approved: { label: "Approved · to pay", tone: "green" },
+  paid: { label: "Paid", tone: "green" },
   completed: { label: "Done", tone: "green" },
   flagged: { label: "Problem found", tone: "red" },
   clarification_requested: { label: "Asked supplier to fix", tone: "orange" },
@@ -49,6 +50,11 @@ export function auditSentence(action: string, invoiceId: number | null, details:
     case "run_failed": return `Check of ${inv} failed`;
     case "run_step_limit": return `Check of ${inv} hit the step limit`;
     case "invoice_pasted": return `A new invoice was pasted (${inv})`;
+    case "invoice_uploaded": return `A new invoice was uploaded (${inv})`;
+    case "po_created": return "A new purchase order was created";
+    case "goods_received": return "A delivery was recorded";
+    case "payment_recorded": return `Payment recorded for ${inv}`;
+    case "starter_added": return "3 demo bills were added to try";
     case "demo_reset": return "Demo data was reset";
     default: return action.replaceAll("_", " ");
   }

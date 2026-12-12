@@ -8,10 +8,11 @@ import { anthropic } from "@ai-sdk/anthropic";
 
 type Provider = "groq" | "google" | "anthropic";
 
-const DEFAULTS: Record<Provider, { reasoning: string; extraction: string }> = {
-  groq: { reasoning: "openai/gpt-oss-120b", extraction: "openai/gpt-oss-20b" },
-  google: { reasoning: "gemini-3-flash-preview", extraction: "gemini-3.1-flash-lite-preview" },
-  anthropic: { reasoning: "claude-sonnet-5-5", extraction: "claude-haiku-5-5" },
+// vision: reads uploaded photos and scanned PDFs into plain text (see lib/upload/extract.ts).
+const DEFAULTS: Record<Provider, { reasoning: string; extraction: string; vision: string }> = {
+  groq: { reasoning: "openai/gpt-oss-120b", extraction: "openai/gpt-oss-20b", vision: "qwen/qwen3.8-27b" },
+  google: { reasoning: "gemini-3-flash-preview", extraction: "gemini-3.1-flash-lite-preview", vision: "gemini-3.1-flash-lite-preview" },
+  anthropic: { reasoning: "claude-sonnet-5-5", extraction: "claude-haiku-5-5", vision: "claude-haiku-5-5" },
 };
 
 const provider = (process.env.MODEL_PROVIDER || "groq") as Provider;
@@ -21,6 +22,7 @@ const fallbackProvider: Provider | null =
 
 export const REASONING_MODEL_ID = process.env.REASONING_MODEL || DEFAULTS[provider].reasoning;
 export const EXTRACTION_MODEL_ID = process.env.EXTRACTION_MODEL || DEFAULTS[provider].extraction;
+export const VISION_MODEL_ID = process.env.VISION_MODEL || DEFAULTS[provider].vision;
 
 const make = (p: Provider, id: string) => (p === "anthropic" ? anthropic(id) : p === "google" ? google(id) : groq(id));
 
@@ -67,6 +69,15 @@ export const reasoningModel = () =>
   withFallback(make(provider, REASONING_MODEL_ID), fallbackProvider && make(fallbackProvider, DEFAULTS[fallbackProvider].reasoning));
 export const extractionModel = () =>
   withFallback(make(provider, EXTRACTION_MODEL_ID), fallbackProvider && make(fallbackProvider, DEFAULTS[fallbackProvider].extraction));
+
+export const visionModel = () =>
+  withFallback(make(provider, VISION_MODEL_ID), fallbackProvider && make(fallbackProvider, DEFAULTS[fallbackProvider].vision));
+
+/** Transcription needs no reasoning at all: Qwen 3 on Groq accepts "none", which keeps it under ~1s. */
+export const visionProviderOptions = {
+  groq: { reasoningEffort: "none" as const },
+  google: { thinkingConfig: { thinkingLevel: "minimal" as const } },
+};
 
 // Keep model-side "thinking" low: the hard reasoning (all the math) lives in deterministic tools,
 // and on free tiers long thinking made each step take 12–120s. Each provider reads only its own key.
