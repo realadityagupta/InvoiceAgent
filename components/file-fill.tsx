@@ -28,9 +28,15 @@ export function FileFill({ title, hint, read }: {
     fd.append("file", f);
     setResult(null);
     start(async () => {
-      const r = await read(fd);
-      setResult("error" in r ? r : { name: f.name, notes: r.notes });
-      if (input.current) input.current.value = "";
+      // A thrown error (network drop, expired session) must not reach the error page and wipe the form.
+      try {
+        const r = await read(fd);
+        setResult("error" in r ? r : { name: f.name, notes: r.notes });
+      } catch {
+        setResult({ error: "Couldn't read the file. Check your connection and try again, or fill the form by hand." });
+      } finally {
+        if (input.current) input.current.value = "";
+      }
     });
   };
 
