@@ -4,7 +4,9 @@ import { getInbox } from "@/lib/queries";
 import { requireUser } from "@/lib/auth/user";
 import { InboxBoard } from "@/components/inbox/inbox-board";
 import { PageSkeleton } from "@/components/page-skeleton";
-import { PasteInvoiceDialog, ResetDemoButton } from "./inbox-actions";
+import { StarterGuide } from "@/components/inbox/starter-guide";
+import { ensureStarterDemos } from "@/lib/onboarding";
+import { PasteInvoiceDialog, ResetDemoButton, UploadInvoiceDialog } from "./inbox-actions";
 
 export default function InboxPage() {
   return (
@@ -17,6 +19,7 @@ export default function InboxPage() {
 async function Inbox() {
   await connection();
   const user = await requireUser("/invoices");
+  await ensureStarterDemos(user.id); // a brand-new account gets 3 demo bills to try
   const invoices = await getInbox(user.id);
   return (
     <div className="space-y-6">
@@ -26,11 +29,13 @@ async function Inbox() {
           <p className="text-sm text-slate-600">Each card is a bill from a supplier. The coloured edge shows where it stands.</p>
         </div>
         <div className="flex gap-2">
+          <UploadInvoiceDialog />
           <PasteInvoiceDialog />
           {/* With no bills, the empty-state card below carries the "Load sample data" button. */}
           {invoices.length > 0 && <ResetDemoButton />}
         </div>
       </div>
+      <StarterGuide bills={invoices} />
       {invoices.length === 0 ? (
         <div className="rounded-2xl border border-dashed bg-white p-10 text-center">
           <p className="text-lg font-semibold">Your account has no bills yet</p>

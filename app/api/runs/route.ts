@@ -46,7 +46,7 @@ async function claimInvoice(invoiceId: number, userId: string): Promise<boolean>
     const claimed = await db
       .update(s.invoices)
       .set({ status: "processing" })
-      .where(and(eq(s.invoices.id, invoiceId), ne(s.invoices.status, "processing")))
+      .where(and(eq(s.invoices.id, invoiceId), ne(s.invoices.status, "processing"), ne(s.invoices.status, "paid")))
       .returning({ id: s.invoices.id });
     if (claimed.length) return true;
     const own = await db.query.agentRuns.findFirst({
@@ -90,6 +90,7 @@ export async function POST(req: Request) {
     if (!invoiceId) return fail(400, "invoiceId is required to start a run");
     const invoice = await db.query.invoices.findFirst({ where: and(eq(s.invoices.id, invoiceId), eq(s.invoices.userId, user.id)) });
     if (!invoice) return fail(404, "Invoice not found");
+    if (invoice.status === "paid") return fail(409, "This bill is already paid.");
     if (!(await claimInvoice(invoiceId, user.id))) return fail(409, "This bill is already being checked");
     const limited = await runLimitError(user.id);
     if (limited) {

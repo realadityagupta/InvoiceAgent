@@ -2,13 +2,14 @@
 import { createContext, Suspense, use, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { House, Receipt, ScrollText } from "lucide-react";
+import { ClipboardList, House, Receipt, ScrollText } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/logo";
 import { AccountAvatar } from "@/components/account-avatar";
 
 const LINKS = [
   { href: "/", label: "Home", hint: "What is BillBot?", Icon: House, match: (p: string) => p === "/" },
+  { href: "/orders", label: "Orders", hint: "What you ordered from suppliers", Icon: ClipboardList, match: (p: string) => p.startsWith("/orders") },
   { href: "/invoices", label: "Bills", hint: "Bills waiting to be checked", Icon: Receipt, match: (p: string) => p.startsWith("/invoices") },
   { href: "/audit", label: "History", hint: "Everything that happened", Icon: ScrollText, match: (p: string) => p.startsWith("/audit") },
 ];

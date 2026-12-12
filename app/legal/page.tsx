@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { BRAND } from "@/components/logo";
 import { COPYRIGHT, OWNER } from "@/lib/owner";
 
-export const metadata: Metadata = { title: `Copyright & terms · ${BRAND}` };
+export const metadata: Metadata = { title: "Copyright & terms" };
 
 const SECTIONS = [
   {

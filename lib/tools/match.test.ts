@@ -55,6 +55,11 @@ describe("threeWayMatch edge cases", () => {
     hasReceipt: true, receivedBySku: { A: 10 },
   };
 
+  it("matches item codes regardless of case and spaces", () => {
+    const r = threeWayMatch({ ...base, lines: [{ sku: " a ", qty: 10, unitPriceCents: 1000 }], poLines: [{ sku: "A", qty: 10, unitPriceCents: 1000 }], receivedBySku: { a: 10 } });
+    expect(r.discrepancies).toEqual([]);
+  });
+
   it("allows exactly 2% price difference but not more", () => {
     const at = threeWayMatch({ ...base, lines: [{ sku: "A", qty: 10, unitPriceCents: 1020 }], subtotalCents: 10_200, taxCents: 1_020, totalCents: 11_220 });
     const over = threeWayMatch({ ...base, lines: [{ sku: "A", qty: 10, unitPriceCents: 1021 }], subtotalCents: 10_210, taxCents: 1_021, totalCents: 11_231 });
@@ -76,6 +81,7 @@ describe("normalisers", () => {
   it("matches vendor names loosely", () => {
     expect(normaliseVendorName("ACME Steel Ltd.")).toBe(normaliseVendorName("Acme Steel"));
     expect(normaliseVendorName("Nimbus Trading Co")).toBe("nimbus trading");
+    expect(normaliseVendorName("Sharma Furniture Pvt. Ltd.")).toBe(normaliseVendorName("SHARMA FURNITURE"));
   });
   it("normalises invoice numbers", () => {
     expect(normaliseInvoiceNumber("inv h-555")).toBe(normaliseInvoiceNumber("INV-H-555"));

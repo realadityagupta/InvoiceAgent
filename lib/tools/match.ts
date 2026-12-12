@@ -14,6 +14,8 @@ export type MatchInput = {
 
 const dollars = (c: number) => Math.round(c) / 100;
 const close = (a: number, b: number) => Math.abs(a - b) <= MATCH_CONFIG.centsTolerance;
+/** Item codes match regardless of case and surrounding spaces ("st-beam-6 " = "ST-BEAM-6"). */
+export const skuKey = (sku: string) => sku.trim().toUpperCase();
 
 export function threeWayMatch(m: MatchInput, cfg = MATCH_CONFIG): ToolOutput<"three_way_match"> {
   const discrepancies: Discrepancy[] = [];
@@ -25,9 +27,11 @@ export function threeWayMatch(m: MatchInput, cfg = MATCH_CONFIG): ToolOutput<"th
     });
   }
 
+  const receivedByKey: Record<string, number> = {};
+  for (const [sku, qty] of Object.entries(m.receivedBySku)) receivedByKey[skuKey(sku)] = (receivedByKey[skuKey(sku)] ?? 0) + qty;
   const lines = m.lines.map((l) => {
-    const po = m.poLines.find((p) => p.sku === l.sku);
-    const received = m.hasReceipt ? (m.receivedBySku[l.sku] ?? 0) : null;
+    const po = m.poLines.find((p) => skuKey(p.sku) === skuKey(l.sku));
+    const received = m.hasReceipt ? (receivedByKey[skuKey(l.sku)] ?? 0) : null;
     const base = {
       sku: l.sku,
       invoiceQty: l.qty,
@@ -95,7 +99,7 @@ export function normaliseVendorName(name: string) {
   return name
     .toLowerCase()
     .replace(/[^a-z0-9 ]/g, " ")
-    .replace(/\b(ltd|limited|inc|llc|co|corp|company|the)\b/g, " ")
+    .replace(/\b(ltd|limited|pvt|private|plc|inc|llc|co|corp|company|the)\b/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 }

@@ -27,6 +27,12 @@ describe("applyApproval", () => {
     expect(out.parts[1]).toMatchObject({ state: "approval-responded", input: { amount: 100 }, approval: { id: "a1", approved: true, reason: "ok" } });
   });
 
+  it("keeps the stored signature and ignores one sent by the browser", () => {
+    const signed = { ...stored, parts: [stored.parts[0], { ...stored.parts[1], approval: { id: "a1", signature: "server-sig", isAutomatic: false } }] } as UIMessage;
+    const reply = { parts: [{ approval: { id: "a1", approved: true, signature: "forged" } }] };
+    expect(applyApproval(signed, reply)!.parts[1]).toMatchObject({ approval: { id: "a1", approved: true, signature: "server-sig", isAutomatic: false } });
+  });
+
   it("rejects a reply with no answer for the pending approval", () => {
     expect(applyApproval(stored, { parts: [{ approval: { id: "other", approved: true } }] })).toBeNull();
     expect(applyApproval(stored, { parts: [{ approval: { id: "a1", approved: "yes" } }] })).toBeNull();
