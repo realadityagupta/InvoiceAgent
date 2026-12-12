@@ -1,0 +1,163 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="460" viewBox="0 0 960 460" role="img" aria-labelledby="t d">
+  <title id="t">BillBot checking a supplier bill</title>
+  <desc id="d">A bill from Delta Supplies is read, matched to its order and delivery, compared line by line, and BillBot finds the steel beams were billed at $441 instead of the agreed $420, so it says don't pay yet and drafts a message to the supplier.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; fill: #0f172a; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .muted { fill: #64748b; } .faint { fill: #94a3b8; } .white { fill: #fff; }
+    .a { animation-duration: 12s; animation-iteration-count: infinite; animation-timing-function: ease-in-out; }
+    .inv { animation-name: inv; } .scan { animation-name: scan; }
+    .s1a { animation-name: s1a; } .s1d { animation-name: s1d; }
+    .s2a { animation-name: s2a; } .s2d { animation-name: s2d; }
+    .s3a { animation-name: s3a; } .s3d { animation-name: s3d; }
+    .s4a { animation-name: s4a; } .s4d { animation-name: s4d; }
+    .cmp { animation-name: cmp; } .mis { animation-name: mis; } .ver { animation-name: ver; }
+    .m1 { animation-name: s1a; } .m2 { animation-name: s2a; } .m3 { animation-name: s3a; } .m4 { animation-name: s4a; } .m5 { animation-name: ver; }
+    @keyframes inv  { 0% { opacity: 0 } 5%, 95% { opacity: 1 } 100% { opacity: 0 } }
+    @keyframes scan { 0%, 8% { opacity: 0; transform: translateY(0) } 10% { opacity: .85 } 24% { opacity: .85; transform: translateY(250px) } 26%, 100% { opacity: 0; transform: translateY(250px) } }
+    @keyframes s1a  { 0%, 8% { opacity: 0 } 10%, 24% { opacity: 1 } 26%, 100% { opacity: 0 } }
+    @keyframes s1d  { 0%, 24% { opacity: 0 } 26%, 95% { opacity: 1 } 100% { opacity: 0 } }
+    @keyframes s2a  { 0%, 24% { opacity: 0 } 26%, 40% { opacity: 1 } 42%, 100% { opacity: 0 } }
+    @keyframes s2d  { 0%, 40% { opacity: 0 } 42%, 95% { opacity: 1 } 100% { opacity: 0 } }
+    @keyframes s3a  { 0%, 40% { opacity: 0 } 42%, 58% { opacity: 1 } 60%, 100% { opacity: 0 } }
+    @keyframes s3d  { 0%, 58% { opacity: 0 } 60%, 95% { opacity: 1 } 100% { opacity: 0 } }
+    @keyframes s4a  { 0%, 58% { opacity: 0 } 60%, 68% { opacity: 1 } 70%, 100% { opacity: 0 } }
+    @keyframes s4d  { 0%, 68% { opacity: 0 } 70%, 95% { opacity: 1 } 100% { opacity: 0 } }
+    @keyframes cmp  { 0%, 42% { opacity: 0 } 46%, 95% { opacity: 1 } 100% { opacity: 0 } }
+    @keyframes mis  { 0%, 51% { opacity: 0 } 54%, 95% { opacity: 1 } 100% { opacity: 0 } }
+    @keyframes ver  { 0%, 69% { opacity: 0 } 73%, 95% { opacity: 1 } 100% { opacity: 0 } }
+    @media (prefers-reduced-motion: reduce) {
+      /* No motion: show the finished check as a still picture. */
+      .a { animation: none; }
+      .inv, .s1d, .s2d, .s3d, .s4d, .cmp, .mis, .ver, .m5 { opacity: 1; }
+    }
+  </style>
+
+  <defs>
+    <filter id="sh" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#0f172a" flood-opacity=".08"/>
+    </filter>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f8fafc"/><stop offset="1" stop-color="#e0ecff"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="960" height="460" rx="20" fill="url(#bg)"/>
+
+  <!-- Header: robot head + name + live status -->
+  <g transform="translate(32 26)">
+    <rect width="34" height="30" rx="10" fill="#fff" stroke="#e2e8f0" stroke-width="2"/>
+    <rect x="5" y="8" width="24" height="13" rx="6.5" fill="#0f172a"/>
+    <circle cx="12" cy="14.5" r="2.6" fill="#60a5fa"/><circle cx="22" cy="14.5" r="2.6" fill="#60a5fa"/>
+    <text x="46" y="21" font-size="20" font-weight="700">Bill<tspan fill="#2563eb">Bot</tspan></text>
+    <text x="128" y="21" font-size="13" class="muted">checks every supplier bill before you pay it</text>
+  </g>
+  <g transform="translate(928 45)" text-anchor="end" font-size="13" font-weight="600">
+    <text class="a m1" opacity="0" style="fill:#2563eb">Reading the bill…</text>
+    <text class="a m2" opacity="0" style="fill:#2563eb">Finding our order and delivery…</text>
+    <text class="a m3" opacity="0" style="fill:#2563eb">Comparing ordered · arrived · billed…</text>
+    <text class="a m4" opacity="0" style="fill:#2563eb">Making a decision…</text>
+    <text class="a m5" opacity="0" style="fill:#b91c1c">Problem found · nothing was paid</text>
+  </g>
+
+  <!-- 1. The bill -->
+  <g class="a inv">
+    <rect x="32" y="80" width="250" height="340" rx="14" fill="#fff" filter="url(#sh)"/>
+    <text x="52" y="112" font-size="11" font-weight="700" letter-spacing="2" class="faint">INVOICE</text>
+    <text x="52" y="138" font-size="17" font-weight="700">Delta Supplies</text>
+    <text x="52" y="158" font-size="12" class="muted mono">INV-D-901 · PO-2010</text>
+    <line x1="52" y1="176" x2="262" y2="176" stroke="#e2e8f0"/>
+    <text x="52" y="202" font-size="13">Steel beam 6 m</text>
+    <text x="262" y="202" font-size="13" text-anchor="end" class="mono">10 × $441.00</text>
+    <text x="52" y="230" font-size="13">Bolts M12 (box)</text>
+    <text x="262" y="230" font-size="13" text-anchor="end" class="mono">20 × $18.00</text>
+    <line x1="52" y1="250" x2="262" y2="250" stroke="#e2e8f0" stroke-dasharray="4 4"/>
+    <text x="52" y="276" font-size="13" class="muted">Total due</text>
+    <text x="262" y="276" font-size="15" font-weight="700" text-anchor="end" class="mono">$4,770.00</text>
+    <rect x="52" y="300" width="210" height="46" rx="8" fill="#f8fafc"/>
+    <text x="64" y="320" font-size="11" class="muted">Pay to: Delta Supplies Ltd</text>
+    <text x="64" y="336" font-size="11" class="muted">Due in 30 days</text>
+    <text x="52" y="398" font-size="11" class="faint">Uploaded as PDF · read in under a second</text>
+    <!-- scanning bar -->
+    <rect class="a scan" x="40" y="96" width="234" height="6" rx="3" fill="#3b82f6" opacity="0"/>
+  </g>
+
+  <!-- 2. The four steps -->
+  <g font-size="14">
+    <line x1="340" y1="128" x2="340" y2="356" stroke="#cbd5e1" stroke-width="2"/>
+
+    <!-- step 1 -->
+    <g transform="translate(340 128)">
+      <circle r="17" fill="#e2e8f0"/><text x="0" y="5" text-anchor="middle" font-size="13" font-weight="700" class="muted">1</text>
+      <g class="a s1a" opacity="0"><circle r="17" fill="#2563eb"/><circle r="23" fill="none" stroke="#93c5fd" stroke-width="3"/><text x="0" y="5" text-anchor="middle" font-size="13" font-weight="700" class="white">1</text></g>
+      <g class="a s1d" opacity="0"><circle r="17" fill="#10b981"/><path d="M-7 0 l5 5 l9 -10" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>
+      <text x="32" y="-2" font-weight="700">Read the bill</text>
+      <text x="32" y="16" font-size="12" class="muted">supplier, items, prices, total</text>
+    </g>
+    <!-- step 2 -->
+    <g transform="translate(340 204)">
+      <circle r="17" fill="#e2e8f0"/><text x="0" y="5" text-anchor="middle" font-size="13" font-weight="700" class="muted">2</text>
+      <g class="a s2a" opacity="0"><circle r="17" fill="#2563eb"/><circle r="23" fill="none" stroke="#93c5fd" stroke-width="3"/><text x="0" y="5" text-anchor="middle" font-size="13" font-weight="700" class="white">2</text></g>
+      <g class="a s2d" opacity="0"><circle r="17" fill="#10b981"/><path d="M-7 0 l5 5 l9 -10" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>
+      <text x="32" y="-2" font-weight="700">Find the order</text>
+      <text x="32" y="16" font-size="12" class="muted">PO-2010 and its delivery note</text>
+    </g>
+    <!-- step 3 -->
+    <g transform="translate(340 280)">
+      <circle r="17" fill="#e2e8f0"/><text x="0" y="5" text-anchor="middle" font-size="13" font-weight="700" class="muted">3</text>
+      <g class="a s3a" opacity="0"><circle r="17" fill="#2563eb"/><circle r="23" fill="none" stroke="#93c5fd" stroke-width="3"/><text x="0" y="5" text-anchor="middle" font-size="13" font-weight="700" class="white">3</text></g>
+      <g class="a s3d" opacity="0"><circle r="17" fill="#ef4444"/><path d="M-6 -6 l12 12 M6 -6 l-12 12" stroke="#fff" stroke-width="3" stroke-linecap="round"/></g>
+      <text x="32" y="-2" font-weight="700">Compare</text>
+      <text x="32" y="16" font-size="12" class="muted">ordered vs. arrived vs. billed</text>
+    </g>
+    <!-- step 4 -->
+    <g transform="translate(340 356)">
+      <circle r="17" fill="#e2e8f0"/><text x="0" y="5" text-anchor="middle" font-size="13" font-weight="700" class="muted">4</text>
+      <g class="a s4a" opacity="0"><circle r="17" fill="#2563eb"/><circle r="23" fill="none" stroke="#93c5fd" stroke-width="3"/><text x="0" y="5" text-anchor="middle" font-size="13" font-weight="700" class="white">4</text></g>
+      <g class="a s4d" opacity="0"><circle r="17" fill="#f59e0b"/><rect x="-2" y="-9" width="4" height="11" rx="2" fill="#fff"/><circle cy="7" r="2.3" fill="#fff"/></g>
+      <text x="32" y="-2" font-weight="700">Decide</text>
+      <text x="32" y="16" font-size="12" class="muted">pay (with your OK) or ask for a fix</text>
+    </g>
+  </g>
+
+  <!-- 3. Three-way match -->
+  <g class="a cmp" opacity="0">
+    <rect x="590" y="80" width="338" height="150" rx="14" fill="#fff" filter="url(#sh)"/>
+    <text x="608" y="106" font-size="11" font-weight="700" letter-spacing="1.5" class="faint">THREE-WAY MATCH</text>
+    <g font-size="11" font-weight="600">
+      <text x="608" y="130" class="muted">Item</text>
+      <text x="704" y="130" class="muted">Ordered</text>
+      <text x="784" y="130" class="muted">Arrived</text>
+      <text x="840" y="130" class="muted">Billed</text>
+    </g>
+    <line x1="608" y1="138" x2="910" y2="138" stroke="#e2e8f0"/>
+    <g font-size="12">
+      <text x="608" y="160">Steel beam</text>
+      <text x="704" y="160" class="mono">10 @ $420</text>
+      <text x="784" y="160" class="mono">10</text>
+      <text x="840" y="160" class="mono">10 @ $441</text>
+      <text x="608" y="186">Bolts M12</text>
+      <text x="704" y="186" class="mono">20 @ $18</text>
+      <text x="784" y="186" class="mono">20</text>
+      <text x="840" y="186" class="mono" style="fill:#047857">20 @ $18 ✓</text>
+    </g>
+    <g class="a mis" opacity="0">
+      <rect x="835" y="146" width="76" height="20" rx="5" fill="#fee2e2"/>
+      <text x="840" y="160" font-size="12" class="mono" style="fill:#b91c1c;font-weight:700">10 @ $441</text>
+      <text x="608" y="214" font-size="12" style="fill:#b91c1c;font-weight:600">Price 5% above the agreed $420 (limit ±2%)</text>
+    </g>
+  </g>
+
+  <!-- 4. The answer -->
+  <g class="a ver" opacity="0">
+    <rect x="590" y="246" width="338" height="174" rx="14" fill="#fff" stroke="#fecaca" stroke-width="2" filter="url(#sh)"/>
+    <rect x="608" y="264" width="104" height="24" rx="12" fill="#fee2e2"/>
+    <text x="620" y="280" font-size="12" font-weight="700" style="fill:#b91c1c">Don't pay yet</text>
+    <text x="608" y="312" font-size="14" font-weight="700">Charged $210 too much</text>
+    <text x="608" y="332" font-size="12" class="muted">10 beams × $21 over the agreed price.</text>
+    <text x="608" y="350" font-size="12" class="muted">Draft ready: "Please send a corrected invoice."</text>
+    <rect x="608" y="368" width="150" height="34" rx="9" fill="#0f172a"/>
+    <text x="683" y="390" font-size="13" font-weight="600" text-anchor="middle" class="white">Ask Delta to fix</text>
+    <text x="772" y="390" font-size="11" class="muted">Nothing is paid without you.</text>
+  </g>
+</svg>
