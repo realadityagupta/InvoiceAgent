@@ -3,22 +3,34 @@ import {
 } from "drizzle-orm/pg-core";
 
 // Money is stored as integer cents so matching math never hits float rounding.
+// Every top-level record carries user_id (the Neon Auth user): each account is its own workspace.
+// Child rows (lines, steps, approvals, clarifications) are scoped through their parent.
 
-export const vendors = pgTable("vendors", {
-  id: serial("id").primaryKey(),
-  name: text("name").notNull().unique(),
-  taxId: text("tax_id").notNull(),
-  email: text("email").notNull(),
-  active: boolean("active").notNull().default(true),
-});
+export const vendors = pgTable(
+  "vendors",
+  {
+    id: serial("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    name: text("name").notNull(),
+    taxId: text("tax_id").notNull(),
+    email: text("email").notNull(),
+    active: boolean("active").notNull().default(true),
+  },
+  (t) => [uniqueIndex("vendors_user_name_uq").on(t.userId, t.name)],
+);
 
-export const purchaseOrders = pgTable("purchase_orders", {
-  id: serial("id").primaryKey(),
-  poNumber: text("po_number").notNull().unique(),
-  vendorId: integer("vendor_id").notNull().references(() => vendors.id),
-  status: text("status").notNull().default("open"),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+export const purchaseOrders = pgTable(
+  "purchase_orders",
+  {
+    id: serial("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    poNumber: text("po_number").notNull(),
+    vendorId: integer("vendor_id").notNull().references(() => vendors.id),
+    status: text("status").notNull().default("open"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("purchase_orders_user_number_uq").on(t.userId, t.poNumber)],
+);
 
 export const poLines = pgTable("po_lines", {
   id: serial("id").primaryKey(),
@@ -29,12 +41,17 @@ export const poLines = pgTable("po_lines", {
   unitPriceCents: integer("unit_price_cents").notNull(),
 });
 
-export const goodsReceipts = pgTable("goods_receipts", {
-  id: serial("id").primaryKey(),
-  grnNumber: text("grn_number").notNull().unique(),
-  poId: integer("po_id").notNull().references(() => purchaseOrders.id),
-  receivedAt: timestamp("received_at").notNull().defaultNow(),
-});
+export const goodsReceipts = pgTable(
+  "goods_receipts",
+  {
+    id: serial("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    grnNumber: text("grn_number").notNull(),
+    poId: integer("po_id").notNull().references(() => purchaseOrders.id),
+    receivedAt: timestamp("received_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("goods_receipts_user_number_uq").on(t.userId, t.grnNumber)],
+);
 
 export const grnLines = pgTable("grn_lines", {
   id: serial("id").primaryKey(),
@@ -48,6 +65,7 @@ export const invoices = pgTable(
   "invoices",
   {
     id: serial("id").primaryKey(),
+    userId: text("user_id").notNull(),
     label: text("label").notNull(), // short human title shown in the inbox
     rawText: text("raw_text").notNull(), // untrusted: never treated as instructions
     vendorId: integer("vendor_id").references(() => vendors.id),
@@ -63,7 +81,10 @@ export const invoices = pgTable(
     isSample: boolean("is_sample").notNull().default(false),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("invoices_vendor_number_uq").on(t.vendorId, t.invoiceNumber)],
+  (t) => [
+    uniqueIndex("invoices_vendor_number_uq").on(t.vendorId, t.invoiceNumber),
+    index("invoices_user_idx").on(t.userId),
+  ],
 );
 
 export const invoiceLines = pgTable("invoice_lines", {
@@ -79,7 +100,7 @@ export const invoiceLines = pgTable("invoice_lines", {
 export const agentRuns = pgTable("agent_runs", {
   id: text("id").primaryKey(), // also used as the chat id on the client
   invoiceId: integer("invoice_id").notNull().references(() => invoices.id),
-  sessionId: text("session_id").notNull(),
+  userId: text("user_id").notNull(),
   status: text("status").notNull().default("running"),
   messages: jsonb("messages").notNull().default([]),
   decision: jsonb("decision"),
@@ -124,6 +145,7 @@ export const clarifications = pgTable("clarifications", {
 
 export const auditLog = pgTable("audit_log", {
   id: serial("id").primaryKey(),
+  userId: text("user_id").notNull(),
   runId: text("run_id"),
   invoiceId: integer("invoice_id"),
   actor: text("actor").notNull(), // agent | human | system
