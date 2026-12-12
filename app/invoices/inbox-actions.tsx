@@ -1,5 +1,5 @@
 "use client";
-import { useActionState, useRef, useState, useTransition } from "react";
+import { startTransition, useActionState, useRef, useState, useTransition } from "react";
 import { FileText, ImageIcon, LoaderCircle, RotateCcw, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -39,6 +39,15 @@ export function UploadInvoiceDialog() {
     if (input.current) input.current.value = "";
   };
   const error = problem ?? state?.error;
+  // Submit the file kept in state. A plain <form action> would let React clear the file input after a
+  // server error, leaving the file shown here but the next submit silently blocked.
+  const submit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!file || pending) return;
+    const fd = new FormData();
+    fd.append("file", file);
+    startTransition(() => action(fd));
+  };
   const isPdf = file?.type === "application/pdf" || file?.name.toLowerCase().endsWith(".pdf");
 
   return (
@@ -53,7 +62,7 @@ export function UploadInvoiceDialog() {
             A PDF or a clear photo of a supplier invoice. BillBot reads the text, then checks it against your orders and deliveries.
           </DialogDescription>
         </DialogHeader>
-        <form action={action} className="space-y-3">
+        <form onSubmit={submit} className="space-y-3">
           <label
             onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
             onDragLeave={() => setDragging(false)}
@@ -69,7 +78,6 @@ export function UploadInvoiceDialog() {
               type="file"
               name="file"
               accept={ACCEPT}
-              required
               className="sr-only"
               onChange={(e) => choose(e.target.files?.[0])}
             />
