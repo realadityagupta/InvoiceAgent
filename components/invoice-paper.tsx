@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 export function InvoicePaper({ raw }: { raw: string }) {
   const inv = parseInvoiceText(raw);
   return (
-    <div className="rounded-sm bg-[#faf8ee] px-6 py-8 text-neutral-900 shadow-[0_1px_3px_rgb(0_0_0/0.12),0_8px_24px_rgb(0_0_0/0.06)] sm:px-10 sm:py-10">
+    <div className="rounded-sm bg-[#faf8ee] px-4 py-8 text-neutral-900 shadow-[0_1px_3px_rgb(0_0_0/0.12),0_8px_24px_rgb(0_0_0/0.06)] sm:px-10 sm:py-10">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <h3 className="text-6xl font-black leading-none tracking-tighter sm:text-7xl">Invoice</h3>
         {inv && (
@@ -32,7 +32,8 @@ export function InvoicePaper({ raw }: { raw: string }) {
             {inv.extra.length > 0 && <div className="text-neutral-600 sm:col-span-2">{inv.extra.map((e, i) => <p key={i}>{e}</p>)}</div>}
           </div>
 
-          <table className="mt-8 w-full text-sm">
+          <div className="mt-8 overflow-x-auto">
+          <table className="w-full text-sm">
             <thead>
               <tr className="border-y border-neutral-400 text-left">
                 <th className="py-3 font-bold">Description</th>
@@ -55,6 +56,7 @@ export function InvoicePaper({ raw }: { raw: string }) {
               ))}
             </tbody>
           </table>
+          </div>
 
           {inv.totals.length > 0 && (
             <dl className="ml-auto mt-4 w-full max-w-64 text-sm">

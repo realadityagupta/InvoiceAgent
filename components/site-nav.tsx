@@ -2,7 +2,7 @@
 import { createContext, Suspense, use, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ClipboardList, House, Receipt, ScrollText } from "lucide-react";
+import { ClipboardList, House, Menu, Receipt, ScrollText, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/logo";
 import { AccountAvatar } from "@/components/account-avatar";
@@ -53,7 +53,7 @@ export function SiteNav({ account }: { account?: ReactNode }) {
       <div className={cn("transition-transform duration-300 ease-out", scrolled ? "translate-y-2" : "translate-y-4")}>
       <nav
         className={cn(
-          "pointer-events-auto mx-auto grid grid-cols-[1fr_auto_1fr] items-center gap-3 border transition-all duration-300 ease-out",
+          "pointer-events-auto relative mx-auto grid grid-cols-[1fr_auto] items-center gap-3 border sm:grid-cols-[1fr_auto_1fr] transition-all duration-300 ease-out",
           scrolled
             ? "max-w-4xl rounded-full border-slate-200/80 bg-white/75 px-2 py-1.5 shadow-[0_8px_30px_rgb(15_23_42/0.10)] backdrop-blur-xl"
             : "max-w-6xl rounded-2xl border-transparent bg-transparent px-3 py-3",
@@ -62,13 +62,19 @@ export function SiteNav({ account }: { account?: ReactNode }) {
         <div className={cn("justify-self-start origin-left transition-transform duration-300 ease-out", scrolled ? "scale-[0.85]" : "scale-100")}>
           <Logo />
         </div>
-        <div>
+        {/* Phones get a hamburger menu instead (see MobileMenu). */}
+        <div className="hidden sm:block">
           {/* The URL is only known at request time; the fallback is the same links, none highlighted. */}
           <Suspense fallback={<NavLinks path={null} />}>
             <ActiveNavLinks />
           </Suspense>
         </div>
-        <div className="justify-self-end">{account}</div>
+        <div className="flex items-center gap-2 justify-self-end">
+          {account}
+          <Suspense fallback={<MobileMenu path={null} />}>
+            <ActiveMobileMenu />
+          </Suspense>
+        </div>
       </nav>
       </div>
     </header>
@@ -84,12 +90,79 @@ export function AccountSlot({ user }: { user: { name: string; email: string } | 
     <Link
       href="/auth/sign-in"
       className={cn(
-        "rounded-full bg-slate-900 font-medium text-white shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:bg-slate-700",
+        "shrink-0 whitespace-nowrap rounded-full bg-slate-900 font-medium text-white shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:bg-slate-700",
         compact ? "px-3.5 py-1.5 text-xs" : "px-4 py-2 text-sm",
       )}
     >
       Sign in
     </Link>
+  );
+}
+
+function ActiveMobileMenu() {
+  return <MobileMenu path={usePathname()} />;
+}
+
+/** Below the sm breakpoint: a hamburger button that opens the page links as a dropdown under the bar. */
+function MobileMenu({ path }: Readonly<{ path: string | null }>) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const compact = use(CompactContext);
+
+  // Links close it on click; a tap outside the menu or Escape closes it too.
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <div ref={ref} className="contents sm:hidden">
+      <button
+        type="button"
+        aria-label={open ? "Close menu" : "Open menu"}
+        aria-expanded={open}
+        aria-controls="mobile-nav"
+        onClick={() => setOpen((o) => !o)}
+        className={cn(
+          "flex shrink-0 items-center justify-center rounded-full border border-slate-200/70 bg-slate-100/70 text-slate-700 transition-all duration-300 hover:bg-white",
+          compact ? "size-8" : "size-9",
+        )}
+      >
+        {open ? <X className="size-4" /> : <Menu className="size-4" />}
+      </button>
+      <ul
+        id="mobile-nav"
+        hidden={!open}
+        className="absolute inset-x-0 top-full mt-2 animate-rise space-y-0.5 rounded-2xl border border-slate-200/80 bg-white/95 p-2 shadow-[0_8px_30px_rgb(15_23_42/0.12)] backdrop-blur-xl"
+      >
+        {LINKS.map(({ href, label, hint, Icon, match }) => {
+          const on = path != null && match(path);
+          return (
+            <li key={href}>
+              <Link
+                href={href}
+                onClick={() => setOpen(false)}
+                aria-current={on ? "page" : undefined}
+                className={cn("flex items-center gap-3 rounded-xl px-3 py-2.5 transition", on ? "bg-slate-100" : "hover:bg-slate-50")}
+              >
+                <Icon className={cn("size-5 shrink-0", on ? "text-blue-600" : "text-slate-500")} />
+                <span>
+                  <span className="block text-sm font-medium text-slate-900">{label}</span>
+                  <span className="block text-xs text-slate-500">{hint}</span>
+                </span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 

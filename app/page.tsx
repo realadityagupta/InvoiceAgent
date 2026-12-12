@@ -134,10 +134,10 @@ function Hero() {
 
         <div className="order-1 flex flex-col items-center lg:order-2">
           <div className="relative animate-float">
-            <RobotHead mood="idle" track="full" size="min(68vw, 340px)" className="drop-shadow-[0_30px_30px_rgb(15_23_42/0.18)]" />
+            <RobotHead mood="idle" track="full" size="min(52vw, 340px)" className="drop-shadow-[0_30px_30px_rgb(15_23_42/0.18)]" />
           </div>
           <span className="mt-2 h-4 w-48 rounded-[50%] bg-slate-900/10 blur-md" aria-hidden />
-          <p className="mt-3 text-xs text-slate-400">Move your mouse: I&apos;m watching.</p>
+          <p className="mt-3 text-xs text-slate-400 pointer-coarse:hidden">Move your mouse: I&apos;m watching.</p>
         </div>
       </div>
     </section>
