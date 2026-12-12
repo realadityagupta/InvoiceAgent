@@ -26,10 +26,14 @@
     @keyframes cmp  { 0%, 42% { opacity: 0 } 46%, 95% { opacity: 1 } 100% { opacity: 0 } }
     @keyframes mis  { 0%, 51% { opacity: 0 } 54%, 95% { opacity: 1 } 100% { opacity: 0 } }
     @keyframes ver  { 0%, 69% { opacity: 0 } 73%, 95% { opacity: 1 } 100% { opacity: 0 } }
+    .hd1 { animation-name: hd1; } .hd2 { animation-name: ver; }
+    @keyframes hd1 { 0%, 69% { opacity: 1 } 73%, 95% { opacity: 0 } 100% { opacity: 1 } }
+    .look2 { animation: look2 6s ease-in-out infinite; }
+    @keyframes look2 { 0%, 100% { transform: translate(0, 0) } 30% { transform: translate(14px, 4px) } 60% { transform: translate(-12px, -4px) } }
     @media (prefers-reduced-motion: reduce) {
       /* No motion: show the finished check as a still picture. */
       .a { animation: none; }
-      .inv, .s1d, .s2d, .s3d, .s4d, .cmp, .mis, .ver, .m5 { opacity: 1; }
+      .inv, .s1d, .s2d, .s3d, .s4d, .cmp, .mis, .ver, .m5, .hd2 { opacity: 1; } .hd1 { opacity: 0; } .look2 { animation: none; }
     }
   </style>
 
@@ -46,9 +50,32 @@
 
   <!-- Header: robot head + name + live status -->
   <g transform="translate(32 26)">
-    <rect width="34" height="30" rx="10" fill="#fff" stroke="#e2e8f0" stroke-width="2"/>
-    <rect x="5" y="8" width="24" height="13" rx="6.5" fill="#0f172a"/>
-    <circle cx="12" cy="14.5" r="2.6" fill="#60a5fa"/><circle cx="22" cy="14.5" r="2.6" fill="#60a5fa"/>
+    <g transform="translate(-2 -4) scale(0.19)">
+      <g class="a hd1"><defs>
+      <radialGradient id="shell-dh1" cx="38%" cy="30%" r="75%"><stop offset="0%" stop-color="#ffffff"/><stop offset="60%" stop-color="#f1f3f7"/><stop offset="100%" stop-color="#dbdbe5"/></radialGradient>
+      <linearGradient id="rim-dh1" x1="0" y1="0" x2="1" y2="0.3"><stop offset="0%" stop-color="#958ce8"/><stop offset="100%" stop-color="#acd1fd"/></linearGradient>
+      <radialGradient id="visor-dh1" cx="45%" cy="35%" r="80%"><stop offset="0%" stop-color="#2c2d3a"/><stop offset="100%" stop-color="#21222d"/></radialGradient>
+      <filter id="glow-dh1" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="4"/></filter>
+    </defs>
+    <circle cx="100" cy="100" r="92" fill="url(#shell-dh1)"/>
+    <ellipse cx="72" cy="40" rx="30" ry="14" fill="#fff" opacity="0.8" transform="rotate(-20 72 40)"/>
+    <rect class="" x="24" y="56" width="152" height="98" rx="46" fill="none" stroke="url(#rim-dh1)" stroke-width="10" filter="url(#glow-dh1)" opacity="0.7"/>
+    <rect x="24" y="56" width="152" height="98" rx="46" fill="url(#visor-dh1)" stroke="url(#rim-dh1)" stroke-width="6"/>
+    <path d="M44 72 Q70 62 104 64" stroke="#fff" stroke-opacity="0.12" stroke-width="5" stroke-linecap="round" fill="none"/>
+    <g class="look2"><g transform="translate(74 104)"><g class=""><ellipse rx="13" ry="20" fill="#fff"/></g></g><g transform="translate(126 104)"><g class=""><ellipse rx="13" ry="20" fill="#fff"/></g></g></g></g>
+      <g class="a hd2" opacity="0"><defs>
+      <radialGradient id="shell-dh2" cx="38%" cy="30%" r="75%"><stop offset="0%" stop-color="#ffffff"/><stop offset="60%" stop-color="#f1f3f7"/><stop offset="100%" stop-color="#dbdbe5"/></radialGradient>
+      <linearGradient id="rim-dh2" x1="0" y1="0" x2="1" y2="0.3"><stop offset="0%" stop-color="#ef4444"/><stop offset="100%" stop-color="#f97316"/></linearGradient>
+      <radialGradient id="visor-dh2" cx="45%" cy="35%" r="80%"><stop offset="0%" stop-color="#2c2d3a"/><stop offset="100%" stop-color="#21222d"/></radialGradient>
+      <filter id="glow-dh2" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="4"/></filter>
+    </defs>
+    <circle cx="100" cy="100" r="92" fill="url(#shell-dh2)"/>
+    <ellipse cx="72" cy="40" rx="30" ry="14" fill="#fff" opacity="0.8" transform="rotate(-20 72 40)"/>
+    <rect class="" x="24" y="56" width="152" height="98" rx="46" fill="none" stroke="url(#rim-dh2)" stroke-width="10" filter="url(#glow-dh2)" opacity="0.7"/>
+    <rect x="24" y="56" width="152" height="98" rx="46" fill="url(#visor-dh2)" stroke="url(#rim-dh2)" stroke-width="6"/>
+    <path d="M44 72 Q70 62 104 64" stroke="#fff" stroke-opacity="0.12" stroke-width="5" stroke-linecap="round" fill="none"/>
+    <g class=""><g transform="translate(74 104)"><g class=""><ellipse rx="13" ry="20" fill="#fff"/><path d="M-18 -26 L18 -26 L18 -2 Z" fill="#0b0b12"/></g></g><g transform="translate(126 104)"><g class=""><ellipse rx="13" ry="20" fill="#fff"/><path d="M-18 -26 L18 -26 L-18 -2 Z" fill="#0b0b12"/></g></g></g></g>
+    </g>
     <text x="46" y="21" font-size="20" font-weight="700">Bill<tspan fill="#2563eb">Bot</tspan></text>
     <text x="128" y="21" font-size="13" class="muted">checks every supplier bill before you pay it</text>
   </g>
