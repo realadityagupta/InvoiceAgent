@@ -1,4 +1,5 @@
-// Queries used by server components and the inbox poller.
+// Queries used by server components and the inbox poller. Every one takes the signed-in user's id:
+// each account only ever sees its own bills and history.
 import { and, desc, eq, inArray, lt, ne, sql } from "drizzle-orm";
 import { connection } from "next/server";
 import { db, schema as s } from "./db";
@@ -7,24 +8,25 @@ import { describeProblem } from "./ui-text";
 
 export const HISTORIC_MARKER = "(historic record)";
 
-export async function listInvoices() {
+export async function listInvoices(userId: string) {
   // Historic "(paid)" records exist only for duplicate detection; the inbox shows the work queue.
   return db
     .select({ id: s.invoices.id, label: s.invoices.label, status: s.invoices.status, totalCents: s.invoices.totalCents, isSample: s.invoices.isSample, createdAt: s.invoices.createdAt })
     .from(s.invoices)
-    .where(ne(s.invoices.rawText, HISTORIC_MARKER))
+    .where(and(eq(s.invoices.userId, userId), ne(s.invoices.rawText, HISTORIC_MARKER)))
     .orderBy(s.invoices.id);
 }
 
-export const getInvoice = (id: number) => db.query.invoices.findFirst({ where: eq(s.invoices.id, id) });
+export const getInvoice = (id: number, userId: string) =>
+  db.query.invoices.findFirst({ where: and(eq(s.invoices.id, id), eq(s.invoices.userId, userId)) });
 
 export async function getLatestRun(invoiceId: number) {
   const [run] = await db.select().from(s.agentRuns).where(eq(s.agentRuns.invoiceId, invoiceId)).orderBy(desc(s.agentRuns.createdAt)).limit(1);
   return run ?? null;
 }
 
-export async function listAudit(limit = 200) {
-  return db.select().from(s.auditLog).orderBy(desc(s.auditLog.createdAt)).limit(limit);
+export async function listAudit(userId: string, limit = 200) {
+  return db.select().from(s.auditLog).where(eq(s.auditLog.userId, userId)).orderBy(desc(s.auditLog.createdAt)).limit(limit);
 }
 
 // A run can't outlive the route's 300s limit; anything still "running" after this died (crash, closed tab).
@@ -54,9 +56,9 @@ export type InboxItem = Awaited<ReturnType<typeof listInvoices>>[number] & {
 };
 
 /** The inbox, plus live progress (last finished tool) for invoices being checked right now. */
-export async function getInbox(): Promise<InboxItem[]> {
+export async function getInbox(userId: string): Promise<InboxItem[]> {
   await reapStaleRuns();
-  const invoices = await listInvoices();
+  const invoices = await listInvoices(userId);
   const busyIds = invoices.filter((i) => i.status === "processing").map((i) => i.id);
   const progress = new Map<number, InboxItem["progress"]>();
   if (busyIds.length) {
@@ -79,7 +81,7 @@ export async function getInbox(): Promise<InboxItem[]> {
   const matches = await db
     .select({ id: s.invoices.id, m: s.invoices.matchResult, raw: s.invoices.rawText })
     .from(s.invoices)
-    .where(ne(s.invoices.rawText, HISTORIC_MARKER));
+    .where(and(eq(s.invoices.userId, userId), ne(s.invoices.rawText, HISTORIC_MARKER)));
   const problems = new Map<number, InboxItem["problem"]>();
   for (const { id, m, raw } of matches) {
     const r = m as { discrepancies?: { type: string; message: string; sku?: string }[]; lines?: Parameters<typeof describeProblem>[2] } | null;

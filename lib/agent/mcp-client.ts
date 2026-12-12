@@ -17,12 +17,12 @@ function mcpBase(origin: string) {
   return origin; // local development only
 }
 
-export async function connectInvoiceTools(origin: string) {
+export async function connectInvoiceTools(origin: string, userId: string) {
   const client = await createMCPClient({
     transport: {
       type: "http",
       url: `${mcpBase(origin)}/api/mcp`,
-      headers: { authorization: `Bearer ${process.env.MCP_SECRET}` },
+      headers: { authorization: `Bearer ${process.env.MCP_SECRET}`, "x-invoice-user": userId },
     },
   });
   const tools = await client.tools({ schemas });
