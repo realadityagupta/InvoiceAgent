@@ -2,7 +2,7 @@
 import { useTransition } from "react";
 import Link from "next/link";
 import { Menu } from "@base-ui/react/menu";
-import { LogOut, Receipt, ScrollText } from "lucide-react";
+import { ClipboardList, LogOut, Receipt, ScrollText } from "lucide-react";
 import { initials } from "@/lib/initials";
 import { cn } from "@/lib/utils";
 import { signOutAction } from "@/app/auth/actions";
@@ -37,6 +37,9 @@ export function AccountAvatar({ name, email, compact }: { name: string; email: s
               </span>
             </div>
             <div className="my-1 h-px bg-slate-100" />
+            <Menu.Item className={item} render={<Link href="/orders" />}>
+              <ClipboardList className="size-4 text-slate-400" /> My orders
+            </Menu.Item>
             <Menu.Item className={item} render={<Link href="/invoices" />}>
               <Receipt className="size-4 text-slate-400" /> My bills
             </Menu.Item>

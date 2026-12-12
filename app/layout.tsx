@@ -14,9 +14,17 @@ import { OWNER, COPYRIGHT } from "@/lib/owner";
 const satoshi = localFont({ src: "./fonts/Satoshi-Variable.woff2", weight: "300 900", variable: "--font-satoshi", display: "swap" });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
+const TITLE = "BillBot: checks supplier bills before you pay";
+const DESCRIPTION = "A robot helper that compares each supplier bill with what you ordered and what arrived, and asks you before any payment.";
+
 export const metadata: Metadata = {
-  title: "BillBot: checks supplier bills before you pay",
-  description: "A robot helper that compares each supplier bill with what you ordered and what arrived, and asks you before any payment.",
+  // Absolute base for the link-preview image URL (app/opengraph-image.tsx).
+  metadataBase: new URL(process.env.APP_URL || "http://localhost:3000"),
+  title: { default: TITLE, template: "%s · BillBot" },
+  description: DESCRIPTION,
+  applicationName: "BillBot",
+  openGraph: { type: "website", siteName: "BillBot", title: TITLE, description: DESCRIPTION, locale: "en_US" },
+  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION },
   authors: [{ name: OWNER }],
   creator: OWNER,
   publisher: OWNER,

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Calculator, Check, Clock, Copy, DollarSign, FileQuestionMark, FlaskConical, Hand, PackageX, Pause, RotateCcw, ShieldExclamationPoint, TriangleExclamationPoint, UserRoundSearch, type LucideIcon } from "lucide-react";
+import { ArrowRight, Banknote, Calculator, Check, Clock, Copy, DollarSign, FileQuestionMark, FlaskConical, Hand, PackageX, Pause, RotateCcw, ShieldExclamationPoint, TriangleExclamationPoint, UserRoundSearch, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Robot, TypingDots, type Mood } from "@/components/robot";
 import { STAGE_ICON } from "@/components/stage-icons";
@@ -11,7 +11,7 @@ import { usd } from "@/lib/ui-text";
 import type { InboxItem } from "@/lib/queries";
 
 // ---- What state a bill is in, in one place ----
-type Kind = "new" | "checking" | "needs" | "problem" | "held" | "unfinished" | "approved";
+type Kind = "new" | "checking" | "needs" | "problem" | "held" | "unfinished" | "approved" | "paid";
 type Group = "waiting" | "checking" | "needs_you" | "done";
 
 const kindOf = (status: string): Kind =>
@@ -21,9 +21,10 @@ const kindOf = (status: string): Kind =>
   : status === "flagged" || status === "clarification_requested" ? "problem"
   : status === "held" ? "held"
   : status === "approved" ? "approved"
+  : status === "paid" ? "paid"
   : "unfinished";
 
-const GROUP_OF: Record<Kind, Group> = { new: "waiting", checking: "checking", needs: "needs_you", problem: "needs_you", held: "needs_you", unfinished: "needs_you", approved: "done" };
+const GROUP_OF: Record<Kind, Group> = { new: "waiting", checking: "checking", needs: "needs_you", problem: "needs_you", held: "needs_you", unfinished: "needs_you", approved: "done", paid: "done" };
 
 const KIND: Record<Kind, { bar: string; text: string; label: string; cta: string }> = {
   new: { bar: "bg-slate-200", text: "text-slate-500", label: "Waiting", cta: "Check it" },
@@ -32,7 +33,8 @@ const KIND: Record<Kind, { bar: string; text: string; label: string; cta: string
   problem: { bar: "bg-red-500", text: "text-red-700", label: "Don't pay", cta: "See why" },
   held: { bar: "bg-purple-400", text: "text-purple-700", label: "On hold", cta: "Open" },
   unfinished: { bar: "bg-slate-300", text: "text-slate-600", label: "Didn't finish", cta: "Try again" },
-  approved: { bar: "bg-emerald-500", text: "text-emerald-700", label: "Approved", cta: "See result" },
+  approved: { bar: "bg-emerald-500", text: "text-emerald-700", label: "To pay", cta: "Mark as paid" },
+  paid: { bar: "bg-emerald-600", text: "text-emerald-800", label: "Paid", cta: "See payment" },
 };
 
 const FILTERS: { key: Group | null; label: string; dot: string }[] = [
@@ -40,7 +42,7 @@ const FILTERS: { key: Group | null; label: string; dot: string }[] = [
   { key: "waiting", label: "Not checked", dot: "bg-slate-300" },
   { key: "checking", label: "Checking", dot: "bg-blue-500" },
   { key: "needs_you", label: "Needs you", dot: "bg-amber-400" },
-  { key: "done", label: "Approved", dot: "bg-emerald-500" },
+  { key: "done", label: "Approved & paid", dot: "bg-emerald-500" },
 ];
 
 const PROBLEM_ICON: Record<string, LucideIcon> = {
@@ -64,7 +66,8 @@ function sentence(i: InboxItem, kind: Kind, quietSecs: number): React.ReactNode 
     case "problem": return i.problem ? problemLine(i.problem) : "I found a problem";
     case "held": return "You rejected it. It's on hold.";
     case "unfinished": return "Didn't finish. Try again";
-    case "approved": return i.totalCents != null ? `Paid ${usd(i.totalCents / 100)}` : "Payment approved";
+    case "approved": return i.totalCents != null ? `Approved · ready to pay ${usd(i.totalCents / 100)}` : "Approved · ready to pay";
+    case "paid": return i.totalCents != null ? `Paid ${usd(i.totalCents / 100)}` : "Paid";
   }
 }
 
@@ -84,6 +87,7 @@ function StatusOrb({ item, kind, trick }: { item: InboxItem; kind: Kind; trick: 
       held: { Icon: Pause, cls: "bg-purple-100 text-purple-600", iconCls: "", label: "On hold" },
       unfinished: { Icon: RotateCcw, cls: "bg-slate-100 text-slate-500", iconCls: "", label: "Didn't finish" },
       approved: { Icon: Check, cls: "bg-emerald-500 text-white", iconCls: "draw-tick", label: "Approved" },
+      paid: { Icon: Banknote, cls: "bg-emerald-600 text-white", iconCls: "", label: "Paid" },
     }[kind]);
   }
   // Keyed on the icon so a state change remounts it and it pops in fresh.

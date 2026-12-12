@@ -2,7 +2,7 @@ import { and, eq, gte, inArray, sql } from "drizzle-orm";
 import { headers } from "next/headers";
 import { db, schema as s } from "./db";
 
-type Kind = "run" | "paste" | "reset" | "sign-in" | "sign-up" | "auth-api";
+type Kind = "run" | "paste" | "reset" | "upload" | "order" | "sign-in" | "sign-up" | "auth-api";
 export type Limit = { key: string; max: number; windowMs: number; message: string };
 
 /**

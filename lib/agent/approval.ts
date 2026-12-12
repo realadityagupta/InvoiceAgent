@@ -17,7 +17,9 @@ export function applyApproval(stored: UIMessage, incoming: unknown): UIMessage |
     if (typeof reply?.approval?.approved !== "boolean") return p;
     answered = true;
     const reason = typeof reply.approval.reason === "string" ? reply.approval.reason.slice(0, 500) : undefined;
-    return { ...p, state: "approval-responded", approval: { id: pending.approval.id, approved: reply.approval.approved, reason } } as typeof p;
+    // Keep every stored field of the request (notably the SDK's signature, which proves the server asked
+    // for this approval); only the yes/no and the reason come from the browser.
+    return { ...p, state: "approval-responded", approval: { ...pending.approval, approved: reply.approval.approved, reason } } as typeof p;
   });
   return answered ? { ...stored, parts: next } : null;
 }
