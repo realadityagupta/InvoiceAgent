@@ -36,8 +36,8 @@ export function SiteFooter() {
       </div>
       <div className="border-t bg-slate-50/60">
         <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-5 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
-          <p className="flex items-center gap-1.5">
-            <Copyright className="size-3.5" />
+          <p className="flex items-start gap-1.5 sm:items-center">
+            <Copyright className="mt-px size-3.5 shrink-0 sm:mt-0" />
             <span>
               {FIRST_YEAR} <span className="font-semibold text-slate-700">{OWNER}</span>. All rights reserved. {BRAND}, its code, design and
               content are the original work of {OWNER}. Copying or reuse without written permission is prohibited.
