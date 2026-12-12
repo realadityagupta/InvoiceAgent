@@ -22,6 +22,12 @@ type Details = Record<string, unknown> | null;
 type Discrepancy = { type: string; message: string };
 
 // Each step of a check: icon, colour and a plain sentence.
+/** A details value as text; anything that isn't a string or number becomes "" rather than "[object Object]". */
+const str = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v) : "");
+/** prefix + value when the value is present, else "". */
+const opt = (prefix: string, v: unknown) => (str(v) ? prefix + str(v) : "");
+const UPLOAD_TEXT: Record<string, string> = { "pdf-text": "A PDF bill was uploaded", "pdf-scan": "A scanned PDF bill was uploaded and read" };
+
 const EVENT: Record<string, { Icon: LucideIcon; dot: string; text: (d: Details) => string }> = {
   run_started: { Icon: Play, dot: "bg-blue-500", text: () => "Check started" },
   extracted: { Icon: FileText, dot: "bg-sky-500", text: (d) => d?.containsInstructions ? "Read the bill (found hidden AI instructions and ignored them)" : "Read the bill" },
@@ -29,7 +35,10 @@ const EVENT: Record<string, { Icon: LucideIcon; dot: string; text: (d: Details) 
   clarification_drafted: { Icon: MessageSquareText, dot: "bg-orange-500", text: () => "Wrote a message asking the supplier to fix it" },
   run_awaiting_approval: { Icon: Hand, dot: "bg-amber-500", text: () => "Everything matched. Asked a person to approve" },
   payment_approved: { Icon: CircleCheck, dot: "bg-emerald-500", text: (d) => `A person approved paying ${usd(Number(d?.amount ?? 0))}` },
-  payment_rejected: { Icon: CircleX, dot: "bg-purple-500", text: (d) => `A person rejected the payment${d?.reason ? `: “${d.reason}”` : ""}` },
+  payment_rejected: { Icon: CircleX, dot: "bg-purple-500", text: (d) => {
+    const reason = str(d?.reason);
+    return reason ? `A person rejected the payment: “${reason}”` : "A person rejected the payment";
+  } },
   run_completed: { Icon: Flag, dot: "bg-slate-700", text: () => "Check finished" },
   run_stopped: { Icon: Ban, dot: "bg-slate-400", text: () => "Someone stopped the check" },
   run_failed: { Icon: CircleX, dot: "bg-slate-400", text: () => "The check didn't finish" },
@@ -38,22 +47,31 @@ const EVENT: Record<string, { Icon: LucideIcon; dot: string; text: (d: Details) 
   invoice_uploaded: {
     Icon: FileUp,
     dot: "bg-blue-500",
-    text: (d) => (d?.source === "pdf-text" ? "A PDF bill was uploaded" : d?.source === "pdf-scan" ? "A scanned PDF bill was uploaded and read" : "A photo of a bill was uploaded and read"),
+    text: (d) => UPLOAD_TEXT[str(d?.source)] ?? "A photo of a bill was uploaded and read",
   },
   po_created: {
     Icon: ClipboardList,
     dot: "bg-indigo-500",
-    text: (d) => `Order ${d?.poNumber ?? ""} was created${d?.vendor ? ` for ${d.vendor}` : ""}${typeof d?.totalCents === "number" ? ` (${usd(d.totalCents / 100)})` : ""}`,
+    text: (d) => {
+      const total = typeof d?.totalCents === "number" ? ` (${usd(d.totalCents / 100)})` : "";
+      return `Order ${str(d?.poNumber)} was created${opt(" for ", d?.vendor)}${total}`;
+    },
   },
   payment_recorded: {
     Icon: Banknote,
     dot: "bg-emerald-600",
-    text: (d) => `Payment recorded${typeof d?.amountCents === "number" ? `: ${usd(d.amountCents / 100)}` : ""}${d?.method ? ` by ${String(d.method).toLowerCase()}` : ""}${d?.paidOn ? ` on ${d.paidOn}` : ""}`,
+    text: (d) => {
+      const amount = typeof d?.amountCents === "number" ? `: ${usd(d.amountCents / 100)}` : "";
+      return `Payment recorded${amount}${opt(" by ", str(d?.method).toLowerCase())}${opt(" on ", d?.paidOn)}`;
+    },
   },
   goods_received: {
     Icon: PackageCheck,
     dot: "bg-emerald-500",
-    text: (d) => `Delivery ${d?.grnNumber ?? ""} recorded for order ${d?.poNumber ?? ""}${typeof d?.units === "number" ? `: ${d.units} units arrived` : ""}`,
+    text: (d) => {
+      const units = typeof d?.units === "number" ? `: ${d.units} units arrived` : "";
+      return `Delivery ${str(d?.grnNumber)} recorded for order ${str(d?.poNumber)}${units}`;
+    },
   },
   starter_added: { Icon: Sparkles, dot: "bg-blue-400", text: () => "Welcome! 3 demo bills were added for you to try" },
   demo_reset: { Icon: RotateCcw, dot: "bg-slate-400", text: () => "Demo reset: all bills are back to “Not checked yet”" },
@@ -98,20 +116,22 @@ const TONE: Record<Tone, { bar: string; chip: string; Icon: LucideIcon; next: st
   live: { bar: "bg-blue-500 animate-pulse", chip: "bg-blue-50 text-blue-700", Icon: Play, next: "bg-blue-50 text-blue-900" },
 };
 
-const ENDINGS = ["run_completed", "run_awaiting_approval", "payment_approved", "payment_rejected", "run_stopped", "run_failed", "run_step_limit"];
+const ENDINGS = new Set<string>(["run_completed", "run_awaiting_approval", "payment_approved", "payment_rejected", "run_stopped", "run_failed", "run_step_limit"]);
 
 function verdictOf(rows: Row[]): Verdict {
   const d = (r: Row | undefined) => (r?.details ?? null) as Details;
   const problems = (d(rows.findLast((r) => r.action === "flagged"))?.discrepancies as Discrepancy[] | undefined) ?? [];
   const warning = d(rows.findLast((r) => r.action === "extracted"))?.containsInstructions ? "This bill tried to tell the AI to pay it. BillBot ignored that." : null;
-  const end = rows.findLast((r) => ENDINGS.includes(r.action));
+  const end = rows.findLast((r) => ENDINGS.has(r.action));
   const base = { problems, warning };
 
   switch (end?.action) {
     case "payment_approved":
       return { ...base, tone: "good", label: "Approved", headline: `Everything matched. You approved paying ${usd(Number(d(end)?.amount ?? 0))}.`, next: { text: "Nothing to do. The payment is released.", cta: null } };
-    case "payment_rejected":
-      return { ...base, tone: "held", label: "On hold", headline: `You rejected the payment${d(end)?.reason ? `: “${d(end)!.reason}”` : "."}`, next: { text: "Check it again if the supplier sends a new bill.", cta: "Open bill" } };
+    case "payment_rejected": {
+      const reason = str(d(end)?.reason);
+      return { ...base, tone: "held", label: "On hold", headline: reason ? `You rejected the payment: “${reason}”` : "You rejected the payment.", next: { text: "Check it again if the supplier sends a new bill.", cta: "Open bill" } };
+    }
     case "run_awaiting_approval":
       return { ...base, tone: "needs", label: "Needs your OK", headline: "Everything matched. BillBot is waiting for you to approve the payment.", next: { text: "Approve or reject the payment.", cta: "Decide now" } };
     case "run_stopped":
@@ -120,7 +140,7 @@ function verdictOf(rows: Row[]): Verdict {
     case "run_step_limit":
       return { ...base, tone: "neutral", label: "Didn't finish", headline: "The check didn't finish. Nothing was paid.", next: { text: "Run it again. It usually works the second time.", cta: "Try again" } };
     case "run_completed": {
-      if (String(d(end)?.decision ?? "") === "approved") {
+      if (str(d(end)?.decision) === "approved") {
         return { ...base, tone: "good", label: "Approved", headline: "Everything matched and the payment was approved.", next: { text: "Nothing to do.", cta: null } };
       }
       const asked = rows.some((r) => r.action === "clarification_drafted");
@@ -226,7 +246,7 @@ async function History() {
 }
 
 /** BillBot sums up the history in its own words, with the mood to match. */
-function Summary({ count, total, busy }: { count: (t: Tone) => number; total: number; busy: boolean }) {
+function Summary({ count, total, busy }: Readonly<{ count: (t: Tone) => number; total: number; busy: boolean }>) {
   const bad = count("bad"), needs = count("needs"), good = count("good");
   const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
   let mood: Mood, title: string, body: string, cta: { href: string; text: string } | null = null;
@@ -236,10 +256,12 @@ function Summary({ count, total, busy }: { count: (t: Tone) => number; total: nu
     mood = "sleepy"; title = "Nothing to report yet."; body = "Give me a bill and I'll write down everything I do here."; cta = { href: "/invoices", text: "Pick a bill" };
   } else if (needs > 0) {
     mood = "waiting"; title = `${n(needs, "bill is", "bills are")} waiting for your OK.`;
-    body = `So far I've checked ${n(total, "bill", "bills")}${bad ? ` and stopped ${n(bad, "bad one", "bad ones")}` : ""}. Nothing gets paid until you say so.`;
+    const stopped = bad ? ` and stopped ${n(bad, "bad one", "bad ones")}` : "";
+    body = `So far I've checked ${n(total, "bill", "bills")}${stopped}. Nothing gets paid until you say so.`;
   } else if (bad > 0) {
     mood = "worried"; title = `I stopped ${n(bad, "bill", "bills")} that shouldn't be paid.`;
-    body = `Out of ${n(total, "check", "checks")}${good ? `, ${good} went through fine` : ""}. Each red card below says what's wrong and what to do.`;
+    const fine = good ? `, ${good} went through fine` : "";
+    body = `Out of ${n(total, "check", "checks")}${fine}. Each red card below says what's wrong and what to do.`;
   } else {
     mood = "happy"; title = good ? `All clear! ${n(good, "bill", "bills")} approved.` : "All checks are done.";
     body = "Nothing needs you right now.";
@@ -261,11 +283,12 @@ function Summary({ count, total, busy }: { count: (t: Tone) => number; total: nu
   );
 }
 
-function CheckCard({ group, verdict: v, label, delay }: { group: CheckRows; verdict: Verdict; label: string; delay: number }) {
+function CheckCard({ group, verdict: v, label, delay }: Readonly<{ group: CheckRows; verdict: Verdict; label: string; delay: number }>) {
   const { name, number } = parseLabel(label);
   const t = TONE[v.tone];
   const first = group.rows[0];
   const secs = Math.round((group.rows.at(-1)!.createdAt.getTime() - first.createdAt.getTime()) / 1000);
+  const took = secs < 90 ? `${secs}s` : `${Math.round(secs / 60)} min`;
   const href = `/invoices/${group.invoiceId}`;
 
   return (
@@ -277,7 +300,7 @@ function CheckCard({ group, verdict: v, label, delay }: { group: CheckRows; verd
             <Link href={href} className="font-semibold hover:underline">{name}</Link>
             <span className="ml-2 text-xs text-slate-400">
               {number ?? `#${group.invoiceId}`} · <LocalTime iso={first.createdAt.toISOString()} />
-              {secs > 0 && ` · ${secs < 90 ? `${secs}s` : `${Math.round(secs / 60)} min`}`}
+              {secs > 0 && ` · ${took}`}
             </span>
           </p>
           <span className={cn("inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold", t.chip)}>
@@ -291,8 +314,8 @@ function CheckCard({ group, verdict: v, label, delay }: { group: CheckRows; verd
           </p>
           {v.problems.length > 0 && (
             <ul className="mt-1.5 space-y-1">
-              {v.problems.slice(0, 3).map((p, i) => (
-                <li key={i} className="flex items-start gap-2 text-sm text-slate-600">
+              {v.problems.slice(0, 3).map((p) => (
+                <li key={`${p.type}:${p.message}`} className="flex items-start gap-2 text-sm text-slate-600">
                   <span className="mt-2 size-1 shrink-0 rounded-full bg-red-400" />{p.message}
                 </li>
               ))}
@@ -326,7 +349,7 @@ function CheckCard({ group, verdict: v, label, delay }: { group: CheckRows; verd
               const Icon = e?.Icon ?? FileText;
               return (
                 <li key={r.id} className="relative flex items-center gap-2 text-sm">
-                  <span className={cn("absolute -left-[25px] flex size-4 items-center justify-center rounded-full text-white ring-2 ring-white", e?.dot ?? "bg-slate-400")}>
+                  <span className={cn("absolute -left-6.25 flex size-4 items-center justify-center rounded-full text-white ring-2 ring-white", e?.dot ?? "bg-slate-400")}>
                     <Icon className="size-2.5" />
                   </span>
                   <span className="flex-1">{e ? e.text(r.details as Details) : r.action.replaceAll("_", " ")}</span>
@@ -341,7 +364,7 @@ function CheckCard({ group, verdict: v, label, delay }: { group: CheckRows; verd
   );
 }
 
-function SingleEvent({ row }: { row: Row }) {
+function SingleEvent({ row }: Readonly<{ row: Row }>) {
   const e = EVENT[row.action];
   const Icon = e?.Icon ?? FileText;
   return (
