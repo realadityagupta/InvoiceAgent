@@ -1,6 +1,6 @@
 // Tool implementations. Each takes validated input and returns output matching its Zod schema.
 // Throw ToolError for expected failures: the MCP route turns it into an error result for the model.
-import { and, eq, ne, inArray } from "drizzle-orm";
+import { and, eq, ne, inArray, notInArray, sql } from "drizzle-orm";
 import { generateText, Output } from "ai";
 import { db, schema as s } from "../db";
 import { extractionModel, providerOptions } from "../agent/models";
@@ -149,15 +149,38 @@ export async function checkDuplicate({ invoiceId, vendorId }: ToolInput<"check_d
   return { duplicate: false, reason: null, matchingInvoiceId: null };
 }
 
-export async function runThreeWayMatch({ invoiceId, poNumber }: ToolInput<"three_way_match">): Promise<ToolOutput<"three_way_match">> {
-  const inv = await getInvoice(invoiceId);
-  if (inv.totalCents == null) throw new ToolError("Invoice has not been extracted yet; call extract_invoice first");
+/**
+ * Units of each item this account has already billed to a PO on its other bills with one of the
+ * given statuses. Without this, a second bill for the same delivery could pass the match again.
+ */
+async function billedBefore(poNumber: string, invoiceId: number, statuses: string[]) {
+  const others = await db
+    .select({ id: s.invoices.id })
+    .from(s.invoices)
+    .where(and(
+      eq(s.invoices.userId, toolUserId()),
+      ne(s.invoices.id, invoiceId),
+      inArray(s.invoices.status, statuses),
+      sql`upper(trim(${s.invoices.poNumber})) = ${poNumber}`,
+    ));
+  if (!others.length) return {};
+  const lines = await db.select().from(s.invoiceLines).where(inArray(s.invoiceLines.invoiceId, others.map((o) => o.id)));
+  const out: Record<string, number> = {};
+  for (const l of lines) out[l.sku] = (out[l.sku] ?? 0) + l.qty;
+  return out;
+}
+
+type Invoice = Awaited<ReturnType<typeof getInvoice>>;
+
+/** Three-way match of one invoice against a PO, counting units billed on the account's other bills with `countStatuses`. */
+async function matchInvoice(inv: Invoice & { totalCents: number }, poNumber: string, countStatuses: string[]) {
   const { po, receipts, receivedBySku } = await loadReceipts(poNumber);
   if (!po) throw new ToolError(`PO ${poNumber} not found; cannot match. Flag the invoice as missing_po.`);
 
-  const [lines, poLines] = await Promise.all([
-    db.select().from(s.invoiceLines).where(eq(s.invoiceLines.invoiceId, invoiceId)),
+  const [lines, poLines, billedBeforeBySku] = await Promise.all([
+    db.select().from(s.invoiceLines).where(eq(s.invoiceLines.invoiceId, inv.id)),
     db.select().from(s.poLines).where(eq(s.poLines.poId, po.id)),
+    billedBefore(po.poNumber, inv.id, countStatuses),
   ]);
 
   const result = threeWayMatch({
@@ -168,11 +191,20 @@ export async function runThreeWayMatch({ invoiceId, poNumber }: ToolInput<"three
     poLines,
     hasReceipt: receipts.length > 0,
     receivedBySku,
+    billedBeforeBySku,
   });
   if (inv.vendorId && po.vendorId !== inv.vendorId) {
     result.discrepancies.push({ type: "missing_po", message: `${po.poNumber} belongs to a different vendor.` });
   }
+  return result;
+}
 
+export async function runThreeWayMatch({ invoiceId, poNumber }: ToolInput<"three_way_match">): Promise<ToolOutput<"three_way_match">> {
+  const inv = await getInvoice(invoiceId);
+  if (inv.totalCents == null) throw new ToolError("Invoice has not been extracted yet; call extract_invoice first");
+  // Bills already approved or paid, and bills waiting for approval, all count: two bills for the same
+  // goods must not both reach the approval step.
+  const result = await matchInvoice({ ...inv, totalCents: inv.totalCents }, poNumber, ["approved", "paid", "awaiting_approval"]);
   await db.update(s.invoices).set({ matchResult: result }).where(eq(s.invoices.id, invoiceId));
   return result;
 }
@@ -202,14 +234,25 @@ export async function approvePayment({ invoiceId, amount }: ToolInput<"approve_p
   const inv = await getInvoice(invoiceId);
   const match = inv.matchResult as ToolOutput<"three_way_match"> | null;
 
-  if (inv.status === "approved") throw new ToolError("Invoice is already approved; refusing to pay twice.");
+  if (inv.status === "approved" || inv.status === "paid") throw new ToolError("Invoice is already approved; refusing to pay twice.");
   if (!match) throw new ToolError("No three-way match on record; run three_way_match first.");
   if (match.discrepancies.length) throw new ToolError(`Cannot approve: ${match.discrepancies.length} open discrepancies.`);
   if (!inv.vendorId) throw new ToolError("Vendor/duplicate check has not passed; run check_duplicate first.");
   if (toCents(amount) !== inv.totalCents) throw new ToolError(`Amount $${amount} does not equal the invoice total $${dollars(inv.totalCents!)}.`);
+  // Match again against what is on record now: another bill for the same PO may have been
+  // approved since this one was checked.
+  if (!inv.poNumber) throw new ToolError("No PO number on record; cannot re-check the match.");
+  const fresh = await matchInvoice({ ...inv, totalCents: inv.totalCents! }, inv.poNumber, ["approved", "paid"]);
+  if (fresh.discrepancies.length) throw new ToolError(`Cannot approve: ${fresh.discrepancies[0].message}`);
 
+  // Claim the approval atomically: of two requests racing here, only one changes the row.
+  const claimed = await db
+    .update(s.invoices)
+    .set({ status: "approved" })
+    .where(and(eq(s.invoices.id, invoiceId), notInArray(s.invoices.status, ["approved", "paid"])))
+    .returning({ id: s.invoices.id });
+  if (!claimed.length) throw new ToolError("Invoice is already approved; refusing to pay twice.");
   const [row] = await db.insert(s.approvals).values({ invoiceId, amountCents: inv.totalCents!, decision: "approved" }).returning();
-  await db.update(s.invoices).set({ status: "approved" }).where(eq(s.invoices.id, invoiceId));
   await db.insert(s.auditLog).values({ userId: inv.userId, actor: "human", action: "payment_approved", invoiceId, details: { amount, approvalId: row.id } });
   return { approvalId: row.id, invoiceId, amount, status: "approved" };
 }

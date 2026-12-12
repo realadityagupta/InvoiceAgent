@@ -1,5 +1,6 @@
 "use server";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
 import { db, schema as s } from "@/lib/db";
@@ -12,6 +13,7 @@ import { deliveryPrefill, orderPrefill, type DeliveryPrefill, type OrderPrefill 
 import { readDeliveryDocument, readOrderDocument } from "@/lib/orders/read-file";
 import { UploadError } from "@/lib/upload/extract";
 import { UPLOAD_LIMITS } from "@/lib/upload/file";
+import { flushTraces } from "@/lib/telemetry";
 
 const isUniqueViolation = (e: unknown) =>
   typeof e === "object" && e !== null && ((e as { code?: string }).code === "23505" || (e as { cause?: { code?: string } }).cause?.code === "23505");
@@ -166,6 +168,7 @@ export async function readOrderFile(form: FormData): Promise<{ error: string } |
   const user = await requireUser("/orders/new");
   const got = await fileFrom(form, user.id);
   if ("error" in got) return got;
+  after(flushTraces); // send the reading step's trace before the function is frozen
   try {
     const [doc, vendors] = await Promise.all([
       readOrderDocument(got.bytes),
@@ -184,6 +187,7 @@ export async function readDeliveryFile(poId: number, form: FormData, today: stri
   if (!po) return { error: "This order was not found." };
   const got = await fileFrom(form, user.id);
   if ("error" in got) return got;
+  after(flushTraces);
   try {
     const [doc, lines] = await Promise.all([
       readDeliveryDocument(got.bytes),

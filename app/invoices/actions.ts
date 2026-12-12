@@ -1,5 +1,6 @@
 "use server";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
 import { db, schema as s } from "@/lib/db";
@@ -11,6 +12,7 @@ import { reapStaleRuns } from "@/lib/queries";
 import { UPLOAD_LIMITS, uploadLabel } from "@/lib/upload/file";
 import { UploadError, extractInvoiceText } from "@/lib/upload/extract";
 import { PAY_METHODS, parsePaymentForm } from "@/lib/payments";
+import { flushTraces } from "@/lib/telemetry";
 
 /** Loads (or reloads) the sample data into the signed-in account only. */
 export async function resetDemo(): Promise<{ error: string } | void> {
@@ -73,6 +75,7 @@ export async function uploadInvoice(_: unknown, form: FormData): Promise<{ error
   if (limited) return { error: limited };
 
   let extracted: Awaited<ReturnType<typeof extractInvoiceText>>;
+  after(flushTraces); // send the reading step's trace before the function is frozen
   try {
     extracted = await extractInvoiceText(new Uint8Array(await file.arrayBuffer()));
   } catch (e) {

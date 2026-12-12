@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { threeWayMatch, normaliseVendorName, normaliseInvoiceNumber, toCents } from "./match";
 import { SAMPLE_INVOICES, poByNumber, GOODS_RECEIPTS } from "../db/seed-data";
+import { MATCH_CONFIG } from "../config";
 
 // Test-only parser for the seed invoice layout, so match tests need no LLM.
 function parse(raw: string) {
@@ -85,5 +86,40 @@ describe("normalisers", () => {
   });
   it("normalises invoice numbers", () => {
     expect(normaliseInvoiceNumber("inv h-555")).toBe(normaliseInvoiceNumber("INV-H-555"));
+  });
+});
+
+describe("threeWayMatch quantity totals per item", () => {
+  // 10 ordered and 10 received at $5; tax is 0 so only quantity can fail.
+  const base = {
+    poLines: [{ sku: "A-1", qty: 10, unitPriceCents: 500 }],
+    hasReceipt: true,
+    receivedBySku: { "A-1": 10 },
+  };
+  const bill = (qtys: number[], billedBeforeBySku?: Record<string, number>) => {
+    const lines = qtys.map((qty, i) => ({ sku: i % 2 ? " a-1" : "A-1", qty, unitPriceCents: 500 }));
+    const subtotalCents = lines.reduce((s, l) => s + l.qty * l.unitPriceCents, 0);
+    return threeWayMatch({ ...base, lines, subtotalCents, taxCents: 0, totalCents: subtotalCents, billedBeforeBySku }, { ...MATCH_CONFIG, taxRate: 0 });
+  };
+
+  it("flags one item split over two lines that together bill more than ordered", () => {
+    const r = bill([10, 10]);
+    expect(types(r)).toEqual(["quantity_variance"]);
+    expect(r.discrepancies).toHaveLength(1); // one message for the item, not one per line
+    expect(r.discrepancies[0].message).toContain("billed 20");
+  });
+
+  it("still passes one item split over lines that add up to the order", () => {
+    expect(bill([6, 4]).discrepancies).toEqual([]);
+  });
+
+  it("counts units already billed on earlier bills for the same order", () => {
+    const r = bill([10], { "A-1": 10 });
+    expect(types(r)).toEqual(["quantity_variance"]);
+    expect(r.discrepancies[0].message).toContain("plus 10 on earlier bills");
+  });
+
+  it("allows the rest of a partly billed order", () => {
+    expect(bill([4], { "a-1 ": 6 }).discrepancies).toEqual([]);
   });
 });

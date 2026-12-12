@@ -13,6 +13,7 @@ import { AGENT_CONFIG, DEMO_LIMITS as L } from "@/lib/config";
 import { DAY, clientIp, takeToken } from "@/lib/rate-limit";
 import { applyApproval } from "@/lib/agent/approval";
 import { getRun, createRun, finishRun, logStep, addUsage } from "@/lib/agent/runs";
+import { flushTraces } from "@/lib/telemetry";
 
 export const maxDuration = 300;
 
@@ -115,7 +116,13 @@ export async function POST(req: Request) {
     if (!answered) return fail(400, "Expected an approve or reject answer");
     runInvoiceId = run.invoiceId;
     uiMessages = [...previous.slice(0, -1), answered];
-    await db.update(s.agentRuns).set({ status: "running", updatedAt: new Date() }).where(eq(s.agentRuns.id, id));
+    // Conditional, so two answers sent at once (double click, two tabs) cannot both resume the run.
+    const resumed = await db
+      .update(s.agentRuns)
+      .set({ status: "running", updatedAt: new Date() })
+      .where(and(eq(s.agentRuns.id, id), eq(s.agentRuns.status, "awaiting_approval")))
+      .returning({ id: s.agentRuns.id });
+    if (!resumed.length) return fail(409, "This approval was already answered");
   }
 
   let mcp: Awaited<ReturnType<typeof connectInvoiceTools>>;
@@ -173,7 +180,11 @@ export async function POST(req: Request) {
             await finishRun(id, runInvoiceId, messages, { kind: "done", hitStepLimit: stepCount >= AGENT_CONFIG.maxSteps });
           }
         } finally {
-          await mcp.client.close();
+          try {
+            await mcp.client.close();
+          } finally {
+            await flushTraces();
+          }
         }
       },
     }),
