@@ -105,14 +105,17 @@ export async function finishRun(runId: string, invoiceId: number, messages: UIMe
   }
 
   // A run that ends without a decision must not leave the invoice looking "in progress" forever.
-  if (!invoiceStatus && invoice?.status === "processing") invoiceStatus = status === "stopped" ? "new" : "failed";
+  // The same goes for a bill left on "Needs your approval" when the check failed after the approval was given.
+  if (!invoiceStatus && (invoice?.status === "processing" || invoice?.status === "awaiting_approval")) {
+    invoiceStatus = status === "stopped" ? "new" : "failed";
+  }
 
   await db
     .update(s.agentRuns)
     .set({ status, messages, decision, error: errorMessage, updatedAt: new Date() })
     .where(eq(s.agentRuns.id, runId));
   // Don't overwrite a final invoice status (approved/flagged) set by a tool with a weaker one.
-  if (invoiceStatus && invoice?.status !== "approved") {
+  if (invoiceStatus && invoice?.status !== "approved" && invoice?.status !== "paid") {
     await db.update(s.invoices).set({ status: invoiceStatus }).where(eq(s.invoices.id, invoiceId));
   }
   await db.insert(s.auditLog).values({ userId, runId, invoiceId, actor: "system", action: `run_${status}`, details: decision ? { decision: decision.status } : null });

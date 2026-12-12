@@ -26,6 +26,11 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  experimental: {
+    // Invoice uploads (PDF/photo) are sent to a server action. Files are capped at 4 MB in the
+    // action; this leaves room for the multipart overhead and stays under Vercel's 4.5 MB limit.
+    serverActions: { bodySizeLimit: "4.5mb" },
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

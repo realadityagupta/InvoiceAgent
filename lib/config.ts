@@ -22,6 +22,10 @@ export const DEMO_LIMITS = {
   runsPerDay: Number(process.env.DAILY_RUN_CAP ?? 150),
   pastesPerHour: 10,
   pastesPerHourGlobal: 60,
+  // Each upload of a photo or scan is a vision-model call, so uploads get their own, tighter limits.
+  uploadsPerHour: 10,
+  uploadsPerHourGlobal: 60,
+  ordersPerHour: 30,
   resetsPerHour: 6,
   resetCooldownMs: 30_000,
 };

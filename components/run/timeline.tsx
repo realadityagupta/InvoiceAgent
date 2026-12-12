@@ -31,7 +31,8 @@ function question(name: string, input: O): string {
 function answer(p: ToolPart, names: Record<string, string>): { text: string; tone: Tone; note?: string } {
   const name = toolName(p);
   const err = toolError(p);
-  if (err) return { text: `Failed: ${err.replace(/^\w+ failed: /, "")}`, tone: "bad" };
+  // The exact error is still in the developer { } view; the sentence stays plain.
+  if (err) return { text: "This step didn't go through", tone: "bad" };
   if (p.state === "approval-requested") return { text: "Waiting for your OK", tone: "wait" };
   if (p.state === "output-denied") return { text: `You said no${p.approval?.reason ? `: ${p.approval.reason}` : ""}`, tone: "info" };
   if (p.state !== "output-available") return { text: "Working…", tone: "busy" };

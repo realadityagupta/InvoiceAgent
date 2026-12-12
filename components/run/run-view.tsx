@@ -22,9 +22,12 @@ type Props = {
   invoiceId: number;
   rawText: string;
   initialRun: { id: string; messages: UIMessage[]; info: RunInfo; canAct: boolean } | null;
+  /** Shown right under the answer once the check is over (pay, paid, or message the supplier). */
+  after?: React.ReactNode;
+  paid?: boolean;
 };
 
-export function RunView({ invoiceId, rawText, initialRun }: Props) {
+export function RunView({ invoiceId, rawText, initialRun, after, paid }: Props) {
   const fresh = () => ({ id: crypto.randomUUID(), messages: [] as UIMessage[], info: null as RunInfo | null, canAct: true });
   const [session, setSession] = useState(() =>
     initialRun ? { id: initialRun.id, messages: initialRun.messages, info: initialRun.info as RunInfo | null, canAct: initialRun.canAct } : fresh(),
@@ -35,15 +38,17 @@ export function RunView({ invoiceId, rawText, initialRun }: Props) {
       invoiceId={invoiceId}
       rawText={rawText}
       {...session}
+      after={after}
+      paid={paid}
       onRestart={() => setSession(fresh())}
     />
   );
 }
 
 function RunSession({
-  id, invoiceId, rawText, messages: initialMessages, info: initialInfo, canAct, onRestart,
+  id, invoiceId, rawText, messages: initialMessages, info: initialInfo, canAct, onRestart, after, paid,
 }: {
-  id: string; invoiceId: number; rawText: string; messages: UIMessage[]; info: RunInfo | null; canAct: boolean;
+  id: string; invoiceId: number; rawText: string; messages: UIMessage[]; info: RunInfo | null; canAct: boolean; after?: React.ReactNode; paid?: boolean;
   onRestart: () => void;
 }) {
   const router = useRouter();
@@ -101,7 +106,7 @@ function RunSession({
   let phase: Phase;
   if (busy) phase = { kind: "running", current: items.findLast((i) => i.icon === "busy")?.text ?? "Starting…" };
   else if (pending) phase = { kind: "awaiting", amount: Number(pending.input?.amount ?? 0), canAct };
-  else if (info?.decision) phase = { kind: "decided", decision: info.decision, vendorMessage };
+  else if (info?.decision) phase = { kind: "decided", decision: info.decision, vendorMessage, paid };
   else if (info?.status === "stopped") phase = { kind: "stopped" };
   else if (info?.status === "step_limit") phase = { kind: "step_limit" };
   else if (error || info?.status === "failed") phase = { kind: "failed", message: info?.error ?? serverMessage(error) ?? "The connection to the agent was interrupted." };
@@ -132,6 +137,9 @@ function RunSession({
         onRetry={onRestart}
         onDecide={(approved, reason) => addToolApprovalResponse({ id: pending!.approval!.id, approved, reason })}
       />
+
+      {/* Only once this check is decided: a new check in progress hides the old next step. */}
+      {phase.kind === "decided" && after}
 
       {phase.kind !== "idle" && <Pipeline items={items} running={busy} outcome={outcome} />}
 
