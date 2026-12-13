@@ -1,5 +1,5 @@
 "use client";
-import { createContext, Suspense, use, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, Suspense, use, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ClipboardList, House, Menu, Receipt, ScrollText, X } from "lucide-react";
@@ -16,6 +16,20 @@ const LINKS = [
 
 /** True once the page is scrolled: the bar and everything in it switch to their compact size. */
 const CompactContext = createContext(false);
+
+const noSubscribe = () => () => {};
+
+/**
+ * The compact flag for parts of the bar that sit inside a Suspense boundary. Those hydrate later than
+ * the bar itself; if the page was reloaded while scrolled, the bar is compact by then, but the server
+ * HTML was rendered full size. So they render full size while hydrating (the server snapshot) to match
+ * that HTML, then switch to the real size straight after.
+ */
+function useCompact() {
+  const compact = use(CompactContext);
+  const hydrated = useSyncExternalStore(noSubscribe, () => true, () => false);
+  return compact && hydrated;
+}
 
 /**
  * A floating bar: logo, a centred segmented switch whose highlight slides between pages, and the
@@ -84,7 +98,7 @@ export function SiteNav({ account }: { account?: ReactNode }) {
 
 /** The avatar (signed in) or a Sign in button (signed out), sized to the bar's current state. */
 export function AccountSlot({ user }: { user: { name: string; email: string } | null }) {
-  const compact = use(CompactContext);
+  const compact = useCompact();
   if (user) return <AccountAvatar name={user.name} email={user.email} compact={compact} />;
   return (
     <Link
@@ -107,7 +121,7 @@ function ActiveMobileMenu() {
 function MobileMenu({ path }: Readonly<{ path: string | null }>) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const compact = use(CompactContext);
+  const compact = useCompact();
 
   // Links close it on click; a tap outside the menu or Escape closes it too.
   useEffect(() => {
@@ -174,7 +188,7 @@ function NavLinks({ path }: { path: string | null }) {
   const refs = useRef<(HTMLAnchorElement | null)[]>([]);
   const [pill, setPill] = useState<{ left: number; width: number } | null>(null);
   const active = path == null ? -1 : LINKS.findIndex((l) => l.match(path));
-  const compact = use(CompactContext);
+  const compact = useCompact();
 
   // Slide the highlight under the current page's link.
   useLayoutEffect(() => {

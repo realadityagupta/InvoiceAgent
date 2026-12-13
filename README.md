@@ -238,7 +238,7 @@ Each run is recorded in two places:
 | **Tokens and cost per run**: input and output tokens, USD | `agent_runs` table, which also feeds the daily USD cap | `addUsage` in [`lib/agent/runs.ts`](lib/agent/runs.ts) |
 | **Every decision and action** by you, the agent or the system | `audit_log` table, shown on the History page | [`app/audit/page.tsx`](app/audit/page.tsx) |
 
-Tracing starts when the server boots, if `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are set, and it switches itself off otherwise. On Vercel, spans are sent as soon as they finish and flushed before each request ends, so a frozen serverless function doesn't drop them.
+Each run's trace id is saved in `agent_runs.trace_id`, so a run can be found in Langfuse. Tracing starts when the server boots, if `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are set, and it switches itself off otherwise. On Vercel, spans are sent as soon as they finish and flushed before each request ends, so a frozen serverless function doesn't drop them.
 
 ## Data model
 
@@ -289,10 +289,9 @@ Every table carries a `user_id`, so each account only ever sees its own data. `a
 - **No real money moves.** Payments are records, and the message to the supplier is a draft that's never sent.
 - **Fixed rules:** USD only, one flat 10% tax rate, one order per bill, and exact quantities. Bill lines are matched to the order by item code, so a bill without item codes can't be matched line by line.
 - **Bills waiting for approval count as billed.** This stops two bills for the same goods from both reaching approval, but a forgotten pending bill blocks later bills for that order until you approve or reject it.
-- **Two different bills for the same order, approved within the same instant, could both pass.** Each payment is protected against double approval, but the "already billed" check across bills isn't locked. Fixing it needs a database lock per order.
 - **Free-tier models are slow at times and have daily limits.** A check can take from a few seconds to over a minute, and heavy use hits the rate limits.
 - **Third parties see bill contents.** Langfuse stores model inputs and outputs when tracing is on, and Google's free tier may use prompts to improve its models. All demo data is fictional, but real bills would need paid tiers and a data agreement.
-- **A run doesn't link to its trace yet.** `agent_runs.trace_id` exists but isn't filled in, so you find a run's trace in Langfuse by its time.
+- **Tool runs on the tool server have their own traces.** Model calls and tool calls made by the agent share the run's trace, but a model call inside a tool (reading the bill in `extract_invoice`) runs in the `/api/mcp` request and gets a separate trace.
 - **A dependency advisory is still open.** `npm audit` reports advisories in `better-auth` and `zod`, which come in through `@neondatabase/auth`. They're waiting on an upstream release.
 
 ## How I used AI tools
@@ -362,6 +361,8 @@ Every variable is listed and explained in [`.env.example`](.env.example). The re
 | `npm run typecheck` | Generate route types and type-check |
 | `npm run lint` | Lint |
 | `npm run db:generate` / `db:migrate` / `db:seed` | Create migrations / apply them / load demo data |
+
+To see which commit the live site runs, open [`/api/version`](https://invoice-agent-nu-beige.vercel.app/api/version).
 
 ## Project structure
 

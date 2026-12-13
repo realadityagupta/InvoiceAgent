@@ -13,8 +13,17 @@ const field = (form: FormData, name: string) => String(form.get(name) ?? "").tri
  * wording can change between versions, and on sign-in they could hint whether an email is registered.
  */
 const SIGN_IN_ERROR = "Wrong email or password.";
-const signInError = (code?: string) =>
-  code === "EMAIL_NOT_VERIFIED" ? "Please verify your email first, using the link we sent you." : SIGN_IN_ERROR;
+/** Codes that mean "these credentials don't work". All get the same answer, so it can't reveal which emails exist. */
+const BAD_CREDENTIALS = new Set(["INVALID_CREDENTIALS", "INVALID_EMAIL_OR_PASSWORD", "INVALID_EMAIL", "INVALID_PASSWORD", "USER_NOT_FOUND", "CREDENTIAL_ACCOUNT_NOT_FOUND"]);
+/** Anything else is our setup failing (e.g. INVALID_ORIGIN when this domain isn't trusted in Neon Auth), not the user. */
+const AUTH_DOWN = "Sign-in isn't working right now. Please try again in a few minutes.";
+
+function signInError(code?: string) {
+  if (code?.toUpperCase() === "EMAIL_NOT_VERIFIED") return "Please verify your email first, using the link we sent you.";
+  if (code && BAD_CREDENTIALS.has(code.toUpperCase())) return SIGN_IN_ERROR;
+  console.error("sign-in failed for a reason other than credentials:", code ?? "no code");
+  return AUTH_DOWN;
+}
 
 const SIGN_UP_ERRORS: Record<string, string> = {
   USER_ALREADY_EXISTS: "An account with this email already exists. Sign in instead.",
@@ -24,7 +33,12 @@ const SIGN_UP_ERRORS: Record<string, string> = {
   PASSWORD_TOO_SHORT: "Use a password of at least 8 characters.",
   PASSWORD_TOO_LONG: "Use a password of at most 128 characters.",
 };
-const signUpError = (code?: string) => (code && SIGN_UP_ERRORS[code]) || "Could not create the account. Please try again.";
+function signUpError(code?: string) {
+  const known = code && SIGN_UP_ERRORS[code.toUpperCase()];
+  if (known) return known;
+  console.error("sign-up failed:", code ?? "no code");
+  return "Could not create the account. Please try again.";
+}
 
 export async function signInAction(_: AuthState, form: FormData): Promise<AuthState> {
   const email = field(form, "email");

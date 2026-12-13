@@ -239,19 +239,30 @@ export async function approvePayment({ invoiceId, amount }: ToolInput<"approve_p
   if (match.discrepancies.length) throw new ToolError(`Cannot approve: ${match.discrepancies.length} open discrepancies.`);
   if (!inv.vendorId) throw new ToolError("Vendor/duplicate check has not passed; run check_duplicate first.");
   if (toCents(amount) !== inv.totalCents) throw new ToolError(`Amount $${amount} does not equal the invoice total $${dollars(inv.totalCents!)}.`);
-  // Match again against what is on record now: another bill for the same PO may have been
-  // approved since this one was checked.
   if (!inv.poNumber) throw new ToolError("No PO number on record; cannot re-check the match.");
-  const fresh = await matchInvoice({ ...inv, totalCents: inv.totalCents! }, inv.poNumber, ["approved", "paid"]);
-  if (fresh.discrepancies.length) throw new ToolError(`Cannot approve: ${fresh.discrepancies[0].message}`);
 
-  // Claim the approval atomically: of two requests racing here, only one changes the row.
+  // Claim the approval atomically: of two requests racing on this bill, only one changes the row.
   const claimed = await db
     .update(s.invoices)
     .set({ status: "approved" })
     .where(and(eq(s.invoices.id, invoiceId), notInArray(s.invoices.status, ["approved", "paid"])))
     .returning({ id: s.invoices.id });
   if (!claimed.length) throw new ToolError("Invoice is already approved; refusing to pay twice.");
+
+  // Then match again against the bills approved or paid by now. Checking after the claim matters:
+  // if two bills for the same goods are approved at the same moment, each sees the other here and
+  // both step back, so neither is paid. Checking before the claim would let both through.
+  let problem: string | null;
+  try {
+    const fresh = await matchInvoice({ ...inv, totalCents: inv.totalCents! }, inv.poNumber, ["approved", "paid"]);
+    problem = fresh.discrepancies[0]?.message ?? null;
+  } catch (e) {
+    problem = e instanceof Error ? e.message : "The match could not be re-checked.";
+  }
+  if (problem) {
+    await db.update(s.invoices).set({ status: inv.status }).where(eq(s.invoices.id, invoiceId));
+    throw new ToolError(`Cannot approve: ${problem}`);
+  }
   const [row] = await db.insert(s.approvals).values({ invoiceId, amountCents: inv.totalCents!, decision: "approved" }).returning();
   await db.insert(s.auditLog).values({ userId: inv.userId, actor: "human", action: "payment_approved", invoiceId, details: { amount, approvalId: row.id } });
   return { approvalId: row.id, invoiceId, amount, status: "approved" };

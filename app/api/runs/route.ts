@@ -13,6 +13,8 @@ import { AGENT_CONFIG, DEMO_LIMITS as L } from "@/lib/config";
 import { DAY, clientIp, takeToken } from "@/lib/rate-limit";
 import { applyApproval } from "@/lib/agent/approval";
 import { getRun, createRun, finishRun, logStep, addUsage } from "@/lib/agent/runs";
+import { context, isSpanContextValid, trace } from "@opentelemetry/api";
+import { startObservation } from "@langfuse/tracing";
 import { flushTraces } from "@/lib/telemetry";
 
 export const maxDuration = 300;
@@ -140,8 +142,16 @@ export async function POST(req: Request) {
   let stepCount = 0;
   let streamError: string | null = null;
 
-  const result = await agent.stream({
-    messages: await convertToModelMessages(validated),
+  const modelMessages = await convertToModelMessages(validated);
+  // One trace per request: every model call and tool run below nests under this observation, and
+  // its id is saved on the run, so a run can be found in Langfuse. A no-op when tracing is off.
+  const runTrace = startObservation("invoice-check", { input: { runId: id, invoiceId: runInvoiceId } }, { asType: "agent" });
+  if (isSpanContextValid(runTrace.otelSpan.spanContext())) {
+    await db.update(s.agentRuns).set({ traceId: runTrace.traceId }).where(eq(s.agentRuns.id, id));
+  }
+
+  const result = await context.with(trace.setSpan(context.active(), runTrace.otelSpan), () => agent.stream({
+    messages: modelMessages,
     abortSignal: req.signal, // the UI's Stop button aborts the request, which stops the agent
     onToolExecutionEnd: async ({ toolCall, toolExecutionMs, toolOutput }) => {
       await logStep(id, {
@@ -156,7 +166,7 @@ export async function POST(req: Request) {
       stepCount++;
       await addUsage(id, usage.inputTokens ?? 0, usage.outputTokens ?? 0, costUsd(REASONING_MODEL_ID, usage.inputTokens, usage.outputTokens));
     },
-  });
+  }));
 
   return createUIMessageStreamResponse({
     stream: toUIMessageStream({
@@ -183,6 +193,7 @@ export async function POST(req: Request) {
           try {
             await mcp.client.close();
           } finally {
+            runTrace.end();
             await flushTraces();
           }
         }
